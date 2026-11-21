@@ -16,7 +16,7 @@ from db.models import JobPostingRow, ScraperHealth
 from db.session import SessionLocal, init_db
 from notifier.telegram import notify_new_job, notify_scraper_health
 from scrapers.companies import (
-    airbus_ds,
+    #airbus_ds,
     amazon,
     apple,
     celonis,
@@ -56,7 +56,7 @@ SCRAPERS = [s for s in [
     google.SCRAPER,
     apple.SCRAPER,
     #meta.SCRAPER,
-    airbus_ds.SCRAPER,
+    #airbus_ds.SCRAPER,
     continental.SCRAPER,
     #ibm.SCRAPER,
     mongodb.SCRAPER,  # temp: internship season (~end Sept 2026), comment out after
