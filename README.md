@@ -59,8 +59,23 @@ externalised and why.
 ## Running
 
 ```bash
-python3 scheduler_entrypoint.py   # one pass over every scraper in SCRAPERS
+python3 scheduler_entrypoint.py                      # one pass over every feed
+python3 scheduler_entrypoint.py --feed munich        # one feed: munich | europe_tech
+python3 scheduler_entrypoint.py --company mongodb    # one company (debugging)
+python3 scheduler_entrypoint.py --feed munich --dry-run   # fetch + filter + print; no DB, no Telegram
 ```
+
+### Feeds
+
+Each feed notifies its own Telegram chat (`config/feeds.py`):
+
+| Feed | Chat env var | Notes |
+|---|---|---|
+| `munich` | `TELEGRAM_CHAT_ID` | the original Munich feed |
+| `europe_tech` | `TELEGRAM_CHAT_ID_EUROPE` | optional `TELEGRAM_THREAD_ID_EUROPE` for a forum topic; unset chat = store only, no notifications |
+
+Scraper-health alerts go to `TELEGRAM_ADMIN_CHAT_ID` if set, else `TELEGRAM_CHAT_ID`.
+`python -m notifier.clear_chat --feed <feed>` clears only that feed's chat (default `munich`).
 
 Run it on a schedule (cron, systemd timer, etc.) for continuous polling.
 
@@ -105,7 +120,7 @@ Two GitHub Actions workflows:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **Test** (`.github/workflows/test.yml`) | Push to `main` | Runs the test suite — `test_clear_chat` and `test_seed_mode` (both in-memory SQLite, no external service needed) |
+| **Test** (`.github/workflows/test.yml`) | Push to `main` | Runs the test suite — `test_clear_chat`, `test_seed_mode`, `test_feeds` (all in-memory SQLite, no external service needed) |
 | **Deploy** (`.github/workflows/deploy.yml`) | Manual (`workflow_dispatch`) | SSHes into the production server, pulls the latest code, and runs `deploy/deploy.sh` to rebuild the dashboard container |
 
 Testing is automatic on every push. Deployment is manual — use the

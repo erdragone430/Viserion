@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 import sqlalchemy.exc
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from config.feeds import FEEDS
 from db.models import JobPostingRow, ScraperHealth
 from db.session import SessionLocal, init_db
 from notifier.telegram import notify_new_job, notify_scraper_health
@@ -64,10 +65,14 @@ SCRAPERS = [s for s in [
     scalable_capital.SCRAPER,
 ] if s is not None]
 
+# ponytail: europe_tech adapters arrive in Phase 3; empty list = feed is a no-op.
+FEED_SCRAPERS = {"munich": SCRAPERS, "europe_tech": []}
+assert FEED_SCRAPERS.keys() == FEEDS.keys()
+
 FAILURE_ALERT_THRESHOLD = 3
 
 
-def run_scraper(session, scraper, seed_mode: bool = False) -> None:
+def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich") -> None:
     try:
         health = session.get(ScraperHealth, scraper.company)
         if health is None:
@@ -105,7 +110,7 @@ def run_scraper(session, scraper, seed_mode: bool = False) -> None:
             ).on_conflict_do_nothing(index_elements=["company", "external_id"])
             result = session.execute(stmt)
             if result.rowcount and not seed_mode:
-                notify_new_job(posting)
+                notify_new_job(posting, feed)
 
         session.commit()
         logger.info("%s: %d matching postings", scraper.company, len(postings))
@@ -117,7 +122,26 @@ def run_scraper(session, scraper, seed_mode: bool = False) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", action="store_true", help="suppress new-job notifications (for seeding a fresh DB)")
+    parser.add_argument("--feed", choices=FEEDS, help="run only this feed (default: all feeds)")
+    parser.add_argument("--company", help="run only the scraper with this company slug (debugging)")
+    parser.add_argument("--dry-run", action="store_true", help="fetch + filter + print; no DB writes, no Telegram")
     args = parser.parse_args()
+
+    feeds = [args.feed] if args.feed else list(FEEDS)
+    runs = [(feed, s) for feed in feeds for s in FEED_SCRAPERS[feed] if not args.company or s.company == args.company]
+    if args.company and not runs:
+        parser.error(f"no scraper with company {args.company!r} in feed(s) {', '.join(feeds)}")
+
+    if args.dry_run:
+        for feed, scraper in runs:
+            try:
+                postings = scraper.run()
+            except Exception:
+                logger.exception("dry-run: %s/%s failed", feed, scraper.company)
+                continue
+            for p in postings:
+                print(f"{feed}\t{p.company}\t{p.external_id}\t{p.title}\t{p.location}\t{p.url}")
+        return
 
     seed_mode = args.seed or os.environ.get("SEED_MODE", "false").lower() == "true"
     if seed_mode:
@@ -140,9 +164,9 @@ def main() -> None:
 
     session = SessionLocal()
     try:
-        for scraper in SCRAPERS:
+        for feed, scraper in runs:
             try:
-                run_scraper(session, scraper, seed_mode=seed_mode)
+                run_scraper(session, scraper, seed_mode=seed_mode, feed=feed)
             except sqlalchemy.exc.OperationalError:
                 logger.critical("DB connection lost, aborting run")
                 session.rollback()
