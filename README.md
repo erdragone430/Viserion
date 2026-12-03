@@ -89,9 +89,26 @@ Streamlit UI at `http://localhost:8501`.
 
 ## Database
 
-```bash
-docker compose up -d db
-```
+SQLite (`DATABASE_URL`, WAL mode). The scheduler runs on the host; the
+dashboard container bind-mounts the same file (`SQLITE_DATA_DIR`).
+
+### Schema migrations
+
+`init_db()` runs `db/migrate.py` on every start, keyed on `PRAGMA user_version`.
+Schema v1 (feeds) rebuilds `job_postings` so dedup is per feed —
+`UNIQUE(feed, company, external_id)` — and keeps every existing row as
+`feed='munich'`. Before touching anything it writes a verified copy to
+`<db>.bak-<UTC timestamp>`; if the backup fails, the run aborts with the DB
+untouched (and a SYSTEM health alert). The step runs in one transaction, so a
+failure mid-way rolls back completely. Later runs are no-ops.
+
+### Feed seeding
+
+`--seed` / `SEED_MODE=true` apply to the selected feed(s): `--seed --feed europe_tech`.
+The Europe feed also auto-seeds per company: a company's first successful
+fetch (`scraper_health.seeded_at` is NULL) is stored silently, so a fresh
+deploy or a newly added company never floods the chat. Munich keeps its
+explicit-seed-only behaviour.
 
 ### Resetting the database
 
@@ -120,7 +137,7 @@ Two GitHub Actions workflows:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **Test** (`.github/workflows/test.yml`) | Push to `main` | Runs the test suite — `test_clear_chat`, `test_seed_mode`, `test_feeds` (all in-memory SQLite, no external service needed) |
+| **Test** (`.github/workflows/test.yml`) | Push to `main` | Runs the test suite — `test_clear_chat`, `test_seed_mode`, `test_feeds`, `test_migration` (all in-memory SQLite, no external service needed) |
 | **Deploy** (`.github/workflows/deploy.yml`) | Manual (`workflow_dispatch`) | SSHes into the production server, pulls the latest code, and runs `deploy/deploy.sh` to rebuild the dashboard container |
 
 Testing is automatic on every push. Deployment is manual — use the

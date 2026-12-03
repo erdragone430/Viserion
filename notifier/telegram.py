@@ -41,7 +41,7 @@ def _send(text: str, chat_id: str | None = None, thread_id: str | None = None) -
     from db.session import SessionLocal
     session = SessionLocal()
     try:
-        session.add(SentTelegramMessage(chat_id=str(chat_id), message_id=message_id))
+        session.add(SentTelegramMessage(chat_id=str(chat_id), thread_id=thread_id, message_id=message_id))
         session.commit()
     except Exception:
         logger.exception("failed to persist SentTelegramMessage (alert was sent)")
@@ -49,10 +49,11 @@ def _send(text: str, chat_id: str | None = None, thread_id: str | None = None) -
         session.close()
 
 
-def notify_new_job(posting, feed: str = "munich") -> None:
+def notify_new_job(posting, feed: str = "munich") -> bool:
+    """True if a message was sent (False = feed has no chat configured)."""
     dest = feed_destination(feed)
     if dest is None:
-        return
+        return False
     # HTML parse mode: an unescaped '&' or '<' in a title makes Telegram 400 the whole message
     lines = [f"🆕 <b>New job — {escape(posting.company, quote=False)}</b>", escape(posting.title, quote=False)]
     if posting.location:
@@ -60,6 +61,7 @@ def notify_new_job(posting, feed: str = "munich") -> None:
     if posting.url:
         lines.append(escape(posting.url, quote=False))
     _send("\n".join(lines), *dest)
+    return True
 
 
 def notify_scraper_health(company: str, consecutive_failures: int, last_error: str) -> None:

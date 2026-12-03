@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, Integer, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Column, DateTime, Integer, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -8,26 +8,45 @@ class JobPostingRow(Base):
     __tablename__ = "job_postings"
 
     id = Column(Integer, primary_key=True)
+    feed = Column(Text, nullable=False, server_default="munich")
     company = Column(Text, nullable=False)
-    external_id = Column(Text, nullable=False)
+    external_id = Column(Text, nullable=False)  # the source's most stable job key (ATS id > canonical url > hash)
     title = Column(Text, nullable=False)
     location = Column(Text)
     url = Column(Text)
     department = Column(Text)
     posted_at = Column(DateTime)
     first_seen_at = Column(DateTime, server_default=func.now())
+    # --- schema v1 (see db/migrate.py); all nullable/defaulted so pre-v1 rows stay valid
+    last_seen_at = Column(DateTime)
+    notified_at = Column(DateTime)  # NULL = stored silently (seed run / feed without a chat / policy)
+    is_active = Column(Boolean, nullable=False, server_default=text("1"))
+    missed_runs = Column(Integer, nullable=False, server_default=text("0"))  # consecutive successful runs it was absent from
+    category = Column(Text)
+    tier = Column(Integer)
+    seniority = Column(Text)
+    role_family = Column(Text)
+    country = Column(Text)  # ISO-2, comma-separated for multi-location postings
+    city = Column(Text)
+    remote = Column(Boolean)
+    requires_clearance = Column(Boolean)
+    ats = Column(Text)
 
-    __table_args__ = (UniqueConstraint("company", "external_id"),)
+    # dedup is per feed; company stays in the key because external_id is only unique within one source
+    __table_args__ = (UniqueConstraint("feed", "company", "external_id"),)
 
 
 class ScraperHealth(Base):
     __tablename__ = "scraper_health"
 
-    company = Column(Text, primary_key=True)
+    company = Column(Text, primary_key=True)  # "<company>" for munich, "<feed>:<company>" for other feeds
     last_success_at = Column(DateTime)
     last_run_at = Column(DateTime)
     consecutive_failures = Column(Integer, default=0)
     last_error = Column(Text)
+    feed = Column(Text)
+    ats = Column(Text)
+    seeded_at = Column(DateTime)  # first successful fetch; NULL = next run seeds silently (auto_seed feeds)
 
 
 class SentTelegramMessage(Base):
@@ -35,5 +54,6 @@ class SentTelegramMessage(Base):
 
     id = Column(Integer, primary_key=True)
     chat_id = Column(Text, nullable=False)
+    thread_id = Column(Text)  # forum topic, lets two feeds share one group without clear_chat crossing over
     message_id = Column(Integer, nullable=False)
     sent_at = Column(DateTime, server_default=func.now())

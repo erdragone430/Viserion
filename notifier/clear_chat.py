@@ -36,17 +36,17 @@ def main(argv: list[str] | None = None) -> None:
     chat_id = os.environ.get(FEEDS[args.feed]["chat_env"])
     if not chat_id:
         sys.exit(f"{FEEDS[args.feed]['chat_env']} is unset, nothing to clear for feed {args.feed!r}")
-    # ponytail: sent messages aren't tagged with feed/topic yet, so if two feeds
-    # share one group (forum topics) clearing by chat_id would wipe both. Refuse
-    # until sent_telegram_messages records the feed (Phase 2 migration).
-    others = {os.environ.get(c["chat_env"]) for f, c in FEEDS.items() if f != args.feed}
-    if chat_id in others:
-        sys.exit(f"feed {args.feed!r} shares chat {chat_id} with another feed; refusing to clear both")
+    thread_id = (os.environ.get(FEEDS[args.feed]["thread_env"]) if FEEDS[args.feed]["thread_env"] else None) or None
+    # two feeds in one group are told apart by forum topic; same chat AND same topic can't be split safely
+    for f, c in FEEDS.items():
+        other_thread = (os.environ.get(c["thread_env"]) if c["thread_env"] else None) or None
+        if f != args.feed and os.environ.get(c["chat_env"]) == chat_id and other_thread == thread_id:
+            sys.exit(f"feed {args.feed!r} shares chat {chat_id} (same topic) with {f!r}; refusing to clear both")
 
     init_db()
     session = SessionLocal()
     try:
-        rows = session.query(SentTelegramMessage).filter_by(chat_id=str(chat_id)).all()
+        rows = session.query(SentTelegramMessage).filter_by(chat_id=str(chat_id), thread_id=thread_id).all()
         deleted = failed = 0
         for row in rows:
             resp = requests.post(
