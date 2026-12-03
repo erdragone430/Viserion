@@ -1,0 +1,433 @@
+"""Generic ATS adapters for the Europe feed: one class per platform, company values from the registry.
+
+Every adapter:
+* fetches through scrapers.http.session() (platform gate, backoff on 429/5xx);
+* paginates to completion, stopping at `page_cap` pages with a warning and
+  `page_cap_hit = True` (the deactivation guard then skips that run);
+* if a page after the first still fails once the HTTP retries are exhausted,
+  keeps the pages it already has and sets `incomplete = True` (same guard);
+  only a failure with nothing fetched raises, i.e. counts as a scraper failure;
+* returns JobPosting with ats / locations / remote / posted_at filled where the
+  source provides them, and does NOT location-filter: Europe scoping is the
+  feed's classifier (Phase 5), applied after `run()`.
+
+`region_prefiltered = True` means the request itself was scoped server-side
+(e.g. Workday country facets), so a posting whose text location is ambiguous
+("3 Locations") is still known to be in scope.
+
+Live verification (2026-12-03) is recorded per class.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from .base import BaseScraper, JobPosting
+from .http import session
+
+logger = logging.getLogger(__name__)
+
+
+def _iso(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+class AtsAdapter(BaseScraper):
+    ats: str
+    page_cap = 100
+    region_prefiltered = False
+
+    def __init__(self, company: str, **ids):
+        self.company = company
+        self.ids = ids
+        self.page_cap_hit = False
+        self.incomplete = False
+
+    def filter_location(self, postings: list[JobPosting]) -> list[JobPosting]:
+        return postings  # Europe scoping happens in the feed classifier, not per adapter
+
+    def run(self) -> list[JobPosting]:
+        self.page_cap_hit = self.incomplete = False  # instances outlive a run
+        return super().run()
+
+    def _json(self, method: str, url: str, **kwargs) -> Any:
+        resp = session().request(method, url, **kwargs)
+        resp.raise_for_status()
+        return resp.json()
+
+    def _partial(self, exc: Exception, fetched: int) -> None:
+        """A later page failed for good: keep what we have (raise if that's nothing)."""
+        if not fetched:
+            raise exc
+        self.incomplete = True
+        logger.warning("%s/%s: page fetch failed after retries, keeping %d postings fetched so far: %s",
+                       self.ats, self.company, fetched, exc)
+
+    def _cap(self, page_no: int) -> bool:
+        """True (and warn once) when page_no reached the cap."""
+        if page_no < self.page_cap:
+            return False
+        self.page_cap_hit = True
+        logger.warning("%s/%s: page cap %d hit, listing truncated", self.ats, self.company, self.page_cap)
+        return True
+
+    def _posting(self, **kw) -> JobPosting:
+        locations = [loc.strip() for loc in kw.pop("locations", []) if loc and loc.strip()]
+        locations = list(dict.fromkeys(locations))  # dedup, keep order
+        return JobPosting(company=self.company, ats=self.ats, locations=locations,
+                          location="; ".join(locations) or None, **kw)
+
+
+class Greenhouse(AtsAdapter):
+    """ids: board_token.
+
+    Verified 2026-12-03: GET boards-api.greenhouse.io/v1/boards/{token}/jobs - single unpaginated
+    response, {"jobs": [...], "meta": {"total"}} (imc 145, stripe 759, andurilindustries 2630).
+    EU-hosted boards (absolute_url on job-boards.eu.greenhouse.io, e.g. IMC) are served by this same
+    API host; boards-api.eu.greenhouse.io does not resolve. content=true (descriptions) is skipped:
+    multi-MB for big boards and only the years-of-experience check would use it.
+    """
+    ats = "greenhouse"
+
+    def fetch_raw(self) -> Any:
+        return self._json("GET", f"https://boards-api.greenhouse.io/v1/boards/{self.ids['board_token']}/jobs")["jobs"]
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        return [self._posting(
+            external_id=str(j["id"]),
+            title=j.get("title", "").strip(),
+            locations=re.split(r";|\s\|\s", (j.get("location") or {}).get("name") or ""),
+            url=j.get("absolute_url"),
+            posted_at=_iso(j.get("first_published")),
+        ) for j in raw]
+
+
+class Lever(AtsAdapter):
+    """ids: site, region ("eu" for api.eu.lever.co; default global).
+
+    Verified 2026-12-03: GET api.lever.co/v0/postings/{site}?mode=json&skip=&limit= returns a bare
+    list; palantir 304 postings (5.9 MB unpaged - descriptions are inline - hence limit=100 pages).
+    Fields: id, text, categories{location, allLocations, team}, country (ISO-2), workplaceType,
+    createdAt (epoch ms), hostedUrl.
+    """
+    ats = "lever"
+    page_size = 100
+
+    def fetch_raw(self) -> Any:
+        host = "api.eu.lever.co" if self.ids.get("region") == "eu" else "api.lever.co"
+        jobs, page = [], 0
+        while not self._cap(page):
+            try:
+                batch = self._json("GET", f"https://{host}/v0/postings/{self.ids['site']}",
+                                   params={"mode": "json", "skip": page * self.page_size, "limit": self.page_size})
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                break
+            jobs.extend(batch)
+            if len(batch) < self.page_size:
+                break
+            page += 1
+        return jobs
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for j in raw:
+            cat = j.get("categories") or {}
+            created = j.get("createdAt")
+            out.append(self._posting(
+                external_id=j["id"],
+                title=j.get("text", "").strip(),
+                locations=cat.get("allLocations") or [cat.get("location")],
+                url=j.get("hostedUrl"),
+                department=cat.get("team"),
+                posted_at=datetime.fromtimestamp(created / 1000, tz=timezone.utc) if created else None,
+                remote=(j.get("workplaceType") == "remote") if j.get("workplaceType") else None,
+                description=(j.get("descriptionPlain") or "")[:2000] or None,
+            ))
+        return out
+
+
+class Ashby(AtsAdapter):
+    """ids: org.
+
+    Verified 2026-12-03: GET api.ashbyhq.com/posting-api/job-board/{org} - single response
+    {"jobs": [...], "apiVersion"} (openai 875, synthesia 21). Fields: id, title, location,
+    secondaryLocations[{location}], department, isRemote, workplaceType, publishedAt, jobUrl, isListed.
+    """
+    ats = "ashby"
+
+    def fetch_raw(self) -> Any:
+        return self._json("GET", f"https://api.ashbyhq.com/posting-api/job-board/{self.ids['org']}")["jobs"]
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        return [self._posting(
+            external_id=j["id"],
+            title=j.get("title", "").strip(),
+            locations=[j.get("location")] + [s.get("location") for s in j.get("secondaryLocations") or []],
+            url=j.get("jobUrl"),
+            department=j.get("department"),
+            posted_at=_iso(j.get("publishedAt")),
+            remote=j.get("isRemote"),
+            description=(j.get("descriptionPlain") or "")[:2000] or None,
+        ) for j in raw if j.get("isListed", True)]
+
+
+class SmartRecruiters(AtsAdapter):
+    """ids: company_identifier.
+
+    Verified 2026-12-03: GET api.smartrecruiters.com/v1/companies/{id}/postings?limit=100&offset=
+    -> {totalFound, content[]} (Wise 393, ScalableGmbH 117). location{city, country (ISO-2 lower),
+    fullLocation, remote}. Public page resolves from the numeric id (see the Munich adapter).
+    """
+    ats = "smartrecruiters"
+    page_size = 100
+
+    def fetch_raw(self) -> Any:
+        url = f"https://api.smartrecruiters.com/v1/companies/{self.ids['company_identifier']}/postings"
+        jobs, page = [], 0
+        while not self._cap(page):
+            try:
+                data = self._json("GET", url, params={"limit": self.page_size, "offset": page * self.page_size})
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                break
+            batch = data.get("content", [])
+            jobs.extend(batch)
+            if len(batch) < self.page_size or len(jobs) >= data.get("totalFound", 0):
+                break
+            page += 1
+        return jobs
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for j in raw:
+            loc = j.get("location") or {}
+            city, country = loc.get("city"), (loc.get("country") or "").upper()
+            out.append(self._posting(
+                external_id=str(j["id"]),
+                title=j.get("name", "").strip(),
+                locations=[", ".join(filter(None, [city, country])) or loc.get("fullLocation")],
+                url=f"https://jobs.smartrecruiters.com/{self.ids['company_identifier']}/{j['id']}",
+                department=(j.get("department") or {}).get("label") or (j.get("function") or {}).get("label"),
+                posted_at=_iso(j.get("releasedDate")),
+                remote=loc.get("remote"),
+            ))
+        return out
+
+
+_WD_POSTED = re.compile(r"Posted (Today|Yesterday|(\d+) Days? Ago)", re.I)
+
+
+class Workday(AtsAdapter):
+    """ids: host, tenant, site, applied_facets (optional), search_text (optional).
+
+    Verified 2026-12-03: POST https://{host}/wday/cxs/{tenant}/{site}/jobs
+    {"appliedFacets", "limit": 20, "offset", "searchText"} (Airbus ag.wd3/Airbus, BlackRock
+    blackrock.wd1/BlackRock_Professional, Salesforce salesforce.wd12/External_Career_Site).
+    * `total` is only populated on offset=0 (see the Munich WorkdayScraper) -> stop on a short page.
+    * Rate limit is per client across ALL tenants (see scrapers/http.py) -> gated on myworkdayjobs.com.
+    * searchText "intern" on Airbus still returned the full capped set (total 2000), so scoping
+      relies on facets (e.g. country / locationMainGroup IDs captured from the site's own UI).
+    * listing rows only carry title, externalPath, locationsText ("Manching" / "3 Locations"),
+      postedOn ("Posted Today", "Posted 30+ Days Ago") and bulletFields[0] = requisition id.
+    """
+    ats = "workday"
+    page_size = 20
+
+    @property
+    def region_prefiltered(self) -> bool:  # facets given = server already scoped the region
+        return bool(self.ids.get("applied_facets"))
+
+    def fetch_raw(self) -> Any:
+        url = f"https://{self.ids['host']}/wday/cxs/{self.ids['tenant']}/{self.ids['site']}/jobs"
+        jobs, page = [], 0
+        while not self._cap(page):
+            try:
+                batch = self._json("POST", url, json={
+                    "appliedFacets": self.ids.get("applied_facets") or {},
+                    "limit": self.page_size,
+                    "offset": page * self.page_size,
+                    "searchText": self.ids.get("search_text", ""),
+                }).get("jobPostings", [])
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                break
+            jobs.extend(batch)
+            if len(batch) < self.page_size:
+                break
+            page += 1
+        return jobs
+
+    @staticmethod
+    def _posted(text: str | None) -> datetime | None:
+        m = _WD_POSTED.search(text or "")
+        if not m:
+            return None  # "30+ Days Ago" is not a date
+        days = 0 if m.group(1).lower() == "today" else 1 if m.group(1).lower() == "yesterday" else int(m.group(2))
+        return datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days)
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for j in raw:
+            path = j.get("externalPath")
+            bullets = j.get("bulletFields") or []
+            out.append(self._posting(
+                external_id=bullets[0] if bullets else (path or j.get("title", "")),
+                title=j.get("title", "").strip(),
+                locations=[j.get("locationsText")],
+                url=f"https://{self.ids['host']}/en-US/{self.ids['site']}{path}" if path else None,
+                posted_at=self._posted(j.get("postedOn")),
+            ))
+        return out
+
+
+class OracleRecruiting(AtsAdapter):
+    """ids: host, site_number, location_ids (optional list), keyword (optional).
+
+    Verified 2026-12-03 (JPMorgan, jpmc.fa.oraclecloud.com, site CX_1001):
+    GET /hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true
+        &expand=requisitionList.secondaryLocations
+        &finder=findReqs;siteNumber=..,limit=25,offset=..[,locationId=..][,keyword=..]
+    -> items[0]{TotalJobsCount, requisitionList[{Id, Title, PostedDate, PrimaryLocation,
+    PrimaryLocationCountry, secondaryLocations[{Name, CountryCode}], WorkplaceType}]}.
+    One locationId per finder call, so several are fetched in turn and merged by Id.
+    The default (relevance) order is NOT stable across offset pages: keyword "summer analyst"
+    gave 201 rows but only 197 unique Ids; with sortBy=POSTING_DATES_DESC it was 201/201 twice.
+    """
+    ats = "oracle"
+    page_size = 25
+
+    @property
+    def region_prefiltered(self) -> bool:
+        return bool(self.ids.get("location_ids"))
+
+    def fetch_raw(self) -> Any:
+        base = f"https://{self.ids['host']}/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
+        jobs: dict[str, dict] = {}
+        for location_id in self.ids.get("location_ids") or [None]:
+            page = 0
+            while not self._cap(page):
+                finder = (f"findReqs;siteNumber={self.ids['site_number']},limit={self.page_size},"
+                          f"offset={page * self.page_size},sortBy=POSTING_DATES_DESC")
+                if location_id:
+                    finder += f",locationId={location_id}"
+                if self.ids.get("keyword"):
+                    finder += f",keyword={self.ids['keyword']}"
+                try:
+                    data = self._json("GET", base, params={
+                        "onlyData": "true", "expand": "requisitionList.secondaryLocations", "finder": finder})
+                except Exception as exc:
+                    self._partial(exc, len(jobs))
+                    break
+                item = (data.get("items") or [{}])[0]
+                batch = item.get("requisitionList") or []
+                for j in batch:
+                    jobs[j["Id"]] = j
+                if len(batch) < self.page_size:
+                    break
+                page += 1
+        return list(jobs.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        site = self.ids["site_number"]
+        return [self._posting(
+            external_id=str(j["Id"]),
+            title=(j.get("Title") or "").strip(),
+            locations=[j.get("PrimaryLocation")] + [s.get("Name") for s in j.get("secondaryLocations") or []],
+            url=f"https://{self.ids['host']}/hcmUI/CandidateExperience/en/sites/{site}/job/{j['Id']}",
+            department=j.get("JobFamily"),
+            posted_at=_iso(j.get("PostedDate")),
+            remote=("remote" in (j.get("WorkplaceType") or "").lower()) or None,
+        ) for j in raw]
+
+
+class Eightfold(AtsAdapter):
+    """ids: host, domain, locations (list of location queries), query (optional).
+
+    The "pcsx" API the Munich Microsoft/Infineon scrapers use is Eightfold's candidate search.
+    Verified 2026-12-03: GET https://{host}/api/pcsx/search?domain=&query=&location=&start=
+    -> data{count, positions[{id, atsJobId, name, standardizedLocations, postedTs,
+    department, workLocationOption, positionUrl}]}, server-set 10/page (Microsoft UK+intern: 4).
+    One location query per call, merged by id.
+    """
+    ats = "eightfold"
+
+    @property
+    def region_prefiltered(self) -> bool:
+        return bool(self.ids.get("locations"))
+
+    def fetch_raw(self) -> Any:
+        url = f"https://{self.ids['host']}/api/pcsx/search"
+        jobs: dict[Any, dict] = {}
+        for location in self.ids.get("locations") or [""]:
+            seen, page = 0, 0
+            while not self._cap(page):
+                try:
+                    data = self._json("GET", url, params={
+                        "domain": self.ids["domain"], "query": self.ids.get("query", ""),
+                        "location": location, "start": seen}).get("data", {})
+                except Exception as exc:
+                    self._partial(exc, len(jobs))
+                    break
+                batch = data.get("positions", [])
+                for j in batch:
+                    jobs[j["id"]] = j
+                seen += len(batch)
+                if not batch or seen >= data.get("count", 0):
+                    break
+                page += 1
+        return list(jobs.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for j in raw:
+            path = j.get("positionUrl")
+            ts = j.get("postedTs")
+            option = (j.get("workLocationOption") or "").lower()
+            out.append(self._posting(
+                external_id=str(j.get("atsJobId") or j["id"]),
+                title=(j.get("name") or "").strip(),
+                locations=j.get("standardizedLocations") or j.get("locations") or [],
+                url=f"https://{self.ids['host']}{path}" if path and path.startswith("/") else path,
+                department=j.get("department"),
+                posted_at=datetime.fromtimestamp(ts, tz=timezone.utc) if ts else None,
+                remote=(option == "remote") if option else None,
+            ))
+        return out
+
+
+class Recruitee(AtsAdapter):
+    """ids: subdomain.
+
+    Verified 2026-12-03 (Polars): GET https://{subdomain}.recruitee.com/api/offers/ -> {"offers": [...]}
+    unpaginated; offer{id, title, locations[{city, country_code}], remote, careers_url,
+    published_at, department}.
+    """
+    ats = "recruitee"
+
+    def fetch_raw(self) -> Any:
+        return self._json("GET", f"https://{self.ids['subdomain']}.recruitee.com/api/offers/")["offers"]
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        return [self._posting(
+            external_id=str(j["id"]),
+            title=(j.get("title") or "").strip(),
+            locations=[", ".join(filter(None, [loc.get("city"), loc.get("country_code")]))
+                       for loc in j.get("locations") or []] or [j.get("location")],
+            url=j.get("careers_url"),
+            department=j.get("department"),
+            posted_at=_iso((j.get("published_at") or "").replace(" UTC", "+00:00").replace(" ", "T", 1)),
+            remote=j.get("remote"),
+        ) for j in raw]
+
+
+ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
+    Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee,
+)}

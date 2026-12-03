@@ -1,0 +1,37 @@
+{
+ "offers": [
+  {
+   "locations": [
+    {
+     "id": 112675,
+     "name": "Amsterdam",
+     "state": "Noord-Holland",
+     "country": "Netherlands",
+     "city": "Amsterdam",
+     "translations": {
+      "en": {
+       "name": "Amsterdam",
+       "city": "Amsterdam",
+       "postal_code": null,
+       "street": null,
+       "note": null
+      }
+     },
+     "country_code": "NL",
+     "state_code": "NH",
+     "postal_code": null,
+     "street": null,
+     "note": null
+    }
+   ],
+   "careers_url": "https://careers.acme.example/o/platform-engineer-rust",
+   "on_site": true,
+   "location": "Amsterdam, Noord-Holland, Netherlands",
+   "department": null,
+   "title": "Platform Engineer (Rust)",
+   "remote": false,
+   "id": 2402144,
+   "published_at": "2026-01-06 13:16:42 UTC"
+  }
+ ]
+}

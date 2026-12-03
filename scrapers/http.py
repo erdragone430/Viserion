@@ -1,0 +1,136 @@
+"""Shared, polite HTTP client for the Europe feed's ATS adapters.
+
+Munich scrapers keep their plain `requests` calls (unchanged behaviour); new
+adapters call `session()` instead, which adds:
+
+* a per-platform gate: at most N requests in flight and a minimum (jittered)
+  delay between request starts per *registrable domain* (gate_key), shared
+  across worker threads;
+* retries with exponential backoff + jitter on 429/5xx, honouring
+  Retry-After (capped), for GET and POST (ATS search POSTs are read-only);
+* the project's User-Agent and default timeout from targets/base.json.
+
+Verified 2026-12-03:
+* Microsoft (Eightfold pcsx) and Airbus (Workday) return intermittent 429s
+  *without* a Retry-After header even at ~1 req / 5 s, so exponential
+  backoff - not Retry-After - is what recovers there.
+* Workday rate-limits per client across tenants: blackrock.wd1 and
+  salesforce.wd12 answered, then 10 other tenants on wd1/wd3/wd5 all 429'd
+  at ~1 req/s. Hence the gate key is the platform domain (myworkdayjobs.com),
+  not the tenant hostname - per-host gating would still burst Workday.
+"""
+from __future__ import annotations
+
+import random
+import threading
+import time
+from urllib.parse import urlsplit
+
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from targets.loader import load_target
+
+_base = load_target("base") or {}
+USER_AGENT = _base.get("user_agent") or "Mozilla/5.0 (compatible; viserion-job-scraper)"
+TIMEOUT = _base.get("timeout_default", 15)
+
+DEFAULT_HOST_CONCURRENCY = 1
+DEFAULT_MIN_DELAY_S = 1.0
+MAX_RETRY_AFTER_S = 120  # a server asking for more than this is effectively down for this run
+# gate_key -> (concurrency, min_delay_s); filled from the Europe registry's "host_limits"
+HOST_LIMITS: dict[str, tuple[int, float]] = {
+    "myworkdayjobs.com": (1, 4.0),
+    "careers.microsoft.com": (1, 4.0),
+}
+
+
+def gate_key(host: str) -> str:
+    """Registrable domain, so all tenants of one ATS share a gate (ats.example.co.uk -> example.co.uk).
+
+    ponytail: last-two-labels heuristic + a tiny 2nd-level-TLD list instead of a PSL dependency;
+    exact-host overrides in HOST_LIMITS win (careers.microsoft.com vs the rest of microsoft.com).
+    """
+    host = (host or "").lower()
+    if host in HOST_LIMITS:
+        return host
+    parts = host.split(".")
+    for n in (2, 3):
+        key = ".".join(parts[-n:])
+        if key in HOST_LIMITS:
+            return key
+    n = 3 if len(parts) >= 3 and ".".join(parts[-2:]) in {"co.uk", "com.au", "co.jp", "com.br"} else 2
+    return ".".join(parts[-n:])
+
+
+class _HostGate:
+    def __init__(self, concurrency: int, min_delay: float):
+        self._slots = threading.BoundedSemaphore(concurrency)
+        self._lock = threading.Lock()
+        self._next_start = 0.0
+        self.min_delay = min_delay
+
+    def __enter__(self):
+        self._slots.acquire()
+        with self._lock:
+            now = time.monotonic()
+            start = max(now, self._next_start)
+            self._next_start = start + self.min_delay * random.uniform(1.0, 1.3)
+        if start > now:
+            time.sleep(start - now)
+
+    def __exit__(self, *exc):
+        self._slots.release()
+
+
+_gates: dict[str, _HostGate] = {}
+_gates_lock = threading.Lock()
+
+
+def _gate(host: str) -> _HostGate:
+    with _gates_lock:
+        if host not in _gates:
+            _gates[host] = _HostGate(*HOST_LIMITS.get(host, (DEFAULT_HOST_CONCURRENCY, DEFAULT_MIN_DELAY_S)))  # host = gate_key
+        return _gates[host]
+
+
+class _CappedRetry(Retry):
+    def get_retry_after(self, response):
+        retry_after = super().get_retry_after(response)
+        return None if retry_after is None else min(retry_after, MAX_RETRY_AFTER_S)
+
+
+class PoliteSession(requests.Session):
+    def __init__(self):
+        super().__init__()
+        retry = _CappedRetry(
+            total=4,
+            status_forcelist=(429, 500, 502, 503, 504),
+            allowed_methods=None,  # retry POST too
+            backoff_factor=5,      # 5, 10, 20, 40 s (+ jitter): what un-sticks the header-less 429s
+            backoff_jitter=3,
+            backoff_max=60,
+            respect_retry_after_header=True,
+            raise_on_status=False,  # hand back the last response; callers raise_for_status()
+        )
+        adapter = HTTPAdapter(max_retries=retry)
+        self.mount("https://", adapter)
+        self.mount("http://", adapter)
+        self.headers["User-Agent"] = USER_AGENT
+
+    def request(self, method, url, **kwargs):
+        kwargs.setdefault("timeout", TIMEOUT)
+        # the gate is held through urllib3's backoff sleeps, so retries also slow that host down
+        with _gate(gate_key(urlsplit(url).hostname)):
+            return super().request(method, url, **kwargs)
+
+
+_local = threading.local()
+
+
+def session() -> PoliteSession:
+    """One session per worker thread (requests.Session isn't guaranteed thread-safe); gates are shared."""
+    if not hasattr(_local, "session"):
+        _local.session = PoliteSession()
+    return _local.session

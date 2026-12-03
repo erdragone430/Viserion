@@ -1,0 +1,123 @@
+"""ponytail check: run with `python -m test.test_ats_adapters` from the repo root (no network).
+
+Each adapter parses its recorded (trimmed, anonymised) fixture from test/fixtures/<ats>/,
+including pagination; plus partial-failure, page-cap and flag-reset behaviour.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from scrapers import ats
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+
+
+class Resp:
+    def __init__(self, payload=None, error=None):
+        self._payload, self._error = payload, error
+
+    def raise_for_status(self):
+        if self._error:
+            raise self._error
+
+    def json(self):
+        return self._payload
+
+
+class FakeSession:
+    """Serves the given responses in order and records (method, url, params/json) per call."""
+    def __init__(self, *responses):
+        self.responses, self.calls = list(responses), []
+
+    def request(self, method, url, **kw):
+        self.calls.append((method, url, kw.get("params") or kw.get("json")))
+        return self.responses.pop(0)
+
+    get = lambda self, url, **kw: self.request("GET", url, **kw)
+
+
+def load(path):
+    return Resp(json.loads((FIX / path).read_text()))
+
+
+def run(adapter, *responses, page_size=None):
+    fake = FakeSession(*responses)
+    with patch.object(ats, "session", lambda: fake):
+        if page_size:
+            adapter.page_size = page_size
+        postings = adapter.run()
+    assert not fake.responses, f"{adapter.ats}: {len(fake.responses)} responses unused"
+    return postings, fake.calls
+
+
+def demo() -> None:
+    ps, calls = run(ats.Greenhouse("acme", board_token="acme"), load("greenhouse/jobs.json"))
+    assert len(ps) == 3 and all(p.ats == "greenhouse" and p.external_id.isdigit() for p in ps)
+    assert calls[0][1] == "https://boards-api.greenhouse.io/v1/boards/acme/jobs"
+    assert ps[0].locations and "Amsterdam" in ps[0].locations[0] and ps[0].posted_at.tzinfo
+
+    ps, calls = run(ats.Lever("acme", site="acme", region="eu"), load("lever/page1.json"), load("lever/page2.json"), page_size=2)
+    assert len(ps) == 3 and calls[0][1].startswith("https://api.eu.lever.co/") and [c[2]["skip"] for c in calls] == [0, 2]
+    assert ps[0].locations and ps[0].posted_at.year >= 2020 and ps[0].remote in (True, False, None)
+
+    ps, _ = run(ats.Ashby("acme", org="acme"), load("ashby/board.json"))
+    assert len(ps) == 2, "unlisted Ashby jobs are skipped"
+    assert all(p.url.startswith("https://jobs.ashbyhq.com/acme/") for p in ps)
+
+    ps, calls = run(ats.SmartRecruiters("acme", company_identifier="Acme"),
+                    load("smartrecruiters/page1.json"), load("smartrecruiters/page2.json"), page_size=2)
+    assert len(ps) == 3 and [c[2]["offset"] for c in calls] == [0, 2]
+    assert ps[0].locations[0].endswith(", HU") and ps[0].url == f"https://jobs.smartrecruiters.com/Acme/{ps[0].external_id}"
+
+    wd = ats.Workday("acme", host="acme.wd3.myworkdayjobs.com", tenant="acme", site="External",
+                     applied_facets={"locationCountry": ["x"]})
+    ps, calls = run(wd, load("workday/page1.json"), load("workday/page2.json"), page_size=2)
+    assert len(ps) == 3 and [c[2]["offset"] for c in calls] == [0, 2] and calls[0][2]["appliedFacets"] == {"locationCountry": ["x"]}
+    assert wd.region_prefiltered and ps[0].external_id.startswith("JR") and ps[0].url.startswith("https://acme.wd3.myworkdayjobs.com/en-US/External/job/")
+    assert ats.Workday._posted("Posted Today") and ats.Workday._posted("Posted 30+ Days Ago") is None
+    assert (ats.Workday._posted("Posted Today") - ats.Workday._posted("Posted 3 Days Ago")).days == 3
+
+    # a later page failing after retries keeps the earlier pages, flags incomplete; first page failing raises
+    boom = Resp(error=RuntimeError("429 retries exhausted"))
+    ps, _ = run(wd, load("workday/page1.json"), boom, page_size=2)
+    assert len(ps) == 2 and wd.incomplete
+    try:
+        run(wd, boom)
+        raise AssertionError("first-page failure must raise")
+    except RuntimeError:
+        pass
+    ps, _ = run(wd, load("workday/page1.json"), load("workday/page2.json"), page_size=2)
+    assert not wd.incomplete, "flags reset on every run"
+
+    # page cap: stops, flags it
+    wd.page_cap = 1
+    ps, calls = run(wd, load("workday/page1.json"), page_size=2)
+    assert len(calls) == 1 and wd.page_cap_hit
+    wd.page_cap = 100
+
+    orc = ats.OracleRecruiting("acme", host="acme.fa.oraclecloud.com", site_number="CX_1", location_ids=["1", "2"])
+    page1 = load("oracle/page1.json")
+    ps, calls = run(orc, page1, load("oracle/page2.json"), page1, Resp({"items": [{"requisitionList": []}]}), page_size=2)
+    assert len(ps) == 3, "the same requisition from two location queries is merged by Id"
+    assert all("sortBy=POSTING_DATES_DESC" in c[2]["finder"] for c in calls), "unstable relevance order otherwise"
+    assert ",locationId=2" in calls[2][2]["finder"] and ps[0].url.endswith(f"/sites/CX_1/job/{ps[0].external_id}")
+
+    ef = ats.Eightfold("acme", host="careers.acme.example", domain="acme.com", locations=["United Kingdom", "Ireland"])
+    ireland = load("eightfold/page1.json")
+    ireland._payload = {"data": {**ireland._payload["data"], "count": 2}}  # same 2 jobs again, complete
+    ps, calls = run(ef, load("eightfold/page1.json"), load("eightfold/page2.json"), ireland)
+    assert not ef.incomplete
+    assert len(ps) == 3 and [c[2]["start"] for c in calls] == [0, 2, 0] and [c[2]["location"] for c in calls][-1] == "Ireland"
+    assert ps[0].url.startswith("https://careers.acme.example/careers/job/")
+
+    ps, _ = run(ats.Recruitee("acme", subdomain="acme"), load("recruitee/offers.json"))
+    assert len(ps) == 1 and ps[0].locations == ["Amsterdam, NL"] and ps[0].posted_at.year == 2026
+
+    assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold", "recruitee"}
+    print("ok")
+
+
+if __name__ == "__main__":
+    demo()

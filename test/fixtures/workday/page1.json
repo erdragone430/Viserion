@@ -1,0 +1,26 @@
+{
+ "total": 3,
+ "jobPostings": [
+  {
+   "title": "Chief Engineer / Architecte Satellites Télécommunication Militaires (M/F)",
+   "externalPath": "/job/Elancourt/Chief-Engineer---Architecte-Satellites-Tlcommunication-Militaires--M-F-_JR10459554",
+   "locationsText": "2 Locations",
+   "postedOn": "Posted Today",
+   "bulletFields": [
+    "JR10459554",
+    "Classe H15"
+   ]
+  },
+  {
+   "title": "Program Quality Manager Eurofighter In-Service-Support (d/m/w)",
+   "externalPath": "/job/Manching/Program-Quality-Manager-Eurofighter-In-Service-Support--d-m-w-_JR10459365-1",
+   "locationsText": "Manching",
+   "postedOn": "Posted Today",
+   "bulletFields": [
+    "JR10459365"
+   ]
+  }
+ ],
+ "facets": [],
+ "userAuthenticated": false
+}

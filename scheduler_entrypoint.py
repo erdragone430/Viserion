@@ -155,6 +155,8 @@ def _deactivation_guard(health, scraper, kept: int) -> str | None:
         return f"job count dropped {health.last_job_count} -> {kept} (>{DROP_GUARD_RATIO:.0%})"
     if getattr(scraper, "page_cap_hit", False):
         return "page cap hit, listing incomplete"
+    if getattr(scraper, "incomplete", False):
+        return "a page failed after retries, listing incomplete"
     return None
 
 
@@ -215,6 +217,8 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich")
                 posted_at=posting.posted_at,
                 last_seen_at=run_ts,
                 notify_status=status,
+                ats=posting.ats,
+                remote=posting.remote,
             ).on_conflict_do_nothing(index_elements=["feed", "company", "external_id"]))  # same id twice in one listing
 
         # only reached on a successful fetch, so a failed run never deactivates anything

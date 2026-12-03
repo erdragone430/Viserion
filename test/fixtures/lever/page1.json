@@ -1,0 +1,36 @@
+[
+ {
+  "categories": {
+   "commitment": "Full-time",
+   "location": "London, United Kingdom",
+   "team": "Administrative",
+   "allLocations": [
+    "London, United Kingdom"
+   ]
+  },
+  "createdAt": 1711403416463,
+  "id": "ac978161-6f46-4f6b-ad9e-a258e642751c",
+  "text": "Administrative Business Partner",
+  "country": "GB",
+  "workplaceType": "onsite",
+  "hostedUrl": "https://jobs.lever.co/acme/ac978161-6f46-4f6b-ad9e-a258e642751c",
+  "descriptionPlain": "A World-Changing Company\n \nAcme builds the world’s leading software for data-driven decisions and operations. By bringing the right data to the people who need it, our platforms empower our partne"
+ },
+ {
+  "categories": {
+   "commitment": "Full-time",
+   "location": "London, United Kingdom",
+   "team": "Dev",
+   "allLocations": [
+    "London, United Kingdom"
+   ]
+  },
+  "createdAt": 1710188707256,
+  "id": "10dfc8bc-99ad-4ca2-ab76-853cb90a92c2",
+  "text": "Backend Software Engineer - Application Development",
+  "country": "GB",
+  "workplaceType": "hybrid",
+  "hostedUrl": "https://jobs.lever.co/acme/10dfc8bc-99ad-4ca2-ab76-853cb90a92c2",
+  "descriptionPlain": "A World-Changing Company\n \nAcme builds the world’s leading software for data-driven decisions and operations. By bringing the right data to the people who need it, our platforms empower our partne"
+ }
+]

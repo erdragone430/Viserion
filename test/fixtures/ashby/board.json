@@ -1,0 +1,85 @@
+{
+ "jobs": [
+  {
+   "id": "c3c79cb1-3ead-46ac-abf2-04502e4655bd",
+   "title": "Staff SecOps Security Engineer ",
+   "department": "Engineering",
+   "team": "Engineering - Security",
+   "location": "US Remote",
+   "secondaryLocations": [],
+   "publishedAt": "2026-12-03T10:52:29.417+00:00",
+   "isListed": true,
+   "isRemote": true,
+   "workplaceType": "Remote",
+   "jobUrl": "https://jobs.ashbyhq.com/acme/c3c79cb1-3ead-46ac-abf2-04502e4655bd"
+  },
+  {
+   "id": "11cac93d-fea6-4f22-add1-d4e3bb904b94",
+   "title": "Enterprise Account Executive",
+   "department": "Commercial",
+   "team": "Enterprise Sales",
+   "location": "New York City",
+   "secondaryLocations": [
+    {
+     "location": "Austin",
+     "address": {
+      "postalAddress": {
+       "addressRegion": "Texas",
+       "addressCountry": "United States",
+       "addressLocality": "Austin"
+      }
+     }
+    }
+   ],
+   "publishedAt": "2024-03-27T15:27:47.413+00:00",
+   "isListed": true,
+   "isRemote": true,
+   "workplaceType": "Hybrid",
+   "jobUrl": "https://jobs.ashbyhq.com/acme/11cac93d-fea6-4f22-add1-d4e3bb904b94"
+  },
+  {
+   "id": "497cc4cf-a6e7-4165-852f-e65bc817dc9b",
+   "title": "Enterprise Account Executive DACH",
+   "department": "Commercial",
+   "team": "Enterprise Sales",
+   "location": "Germany",
+   "secondaryLocations": [
+    {
+     "location": "Munich",
+     "address": {
+      "postalAddress": {
+       "addressRegion": "Bavaria",
+       "addressCountry": "Germany",
+       "addressLocality": "Munich"
+      }
+     }
+    },
+    {
+     "location": "Zurich",
+     "address": {
+      "postalAddress": {
+       "addressCountry": "Switzerland",
+       "addressLocality": "Zurich"
+      }
+     }
+    },
+    {
+     "location": "Berlin",
+     "address": {
+      "postalAddress": {
+       "addressRegion": "Germany",
+       "addressCountry": "Germany",
+       "addressLocality": "Berlin"
+      }
+     }
+    }
+   ],
+   "publishedAt": "2026-06-11T14:24:33.931+00:00",
+   "isListed": false,
+   "isRemote": true,
+   "workplaceType": "Hybrid",
+   "jobUrl": "https://jobs.ashbyhq.com/acme/497cc4cf-a6e7-4165-852f-e65bc817dc9b"
+  }
+ ],
+ "apiVersion": "1"
+}

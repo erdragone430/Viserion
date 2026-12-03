@@ -1,0 +1,23 @@
+{
+ "status": 200,
+ "data": {
+  "count": 3,
+  "positions": [
+   {
+    "id": 1970393557070382,
+    "name": "Cambridge Internship Program: MSRC AI Security Research",
+    "locations": [
+     "United Kingdom, Cambridgeshire, Cambridge"
+    ],
+    "standardizedLocations": [
+     "Cambridge, England, GB"
+    ],
+    "postedTs": 1794413388,
+    "department": "Research Sciences",
+    "workLocationOption": "onsite",
+    "atsJobId": "200066641",
+    "positionUrl": "/careers/job/1970393557070382"
+   }
+  ]
+ }
+}
