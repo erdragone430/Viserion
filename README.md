@@ -74,7 +74,17 @@ Each feed notifies its own Telegram chat (`config/feeds.py`):
 | `munich` | `TELEGRAM_CHAT_ID` | the original Munich feed |
 | `europe_tech` | `TELEGRAM_CHAT_ID_EUROPE` | optional `TELEGRAM_THREAD_ID_EUROPE` for a forum topic; unset chat = store only, no notifications |
 
-Scraper-health alerts go to `TELEGRAM_ADMIN_CHAT_ID` if set, else `TELEGRAM_CHAT_ID`.
+Health alerts go to `TELEGRAM_ADMIN_CHAT_ID` if set, else `TELEGRAM_CHAT_ID`: one
+consolidated message per run (only if there's something to say) listing
+scrapers that just reached 3 consecutive failures, scrapers that recovered,
+and undeliverable notifications. DB-unreachable / migration-aborted alerts are
+still sent immediately.
+
+Feeds run in a fixed order, **Munich first**. Munich's scrapers use plain
+`requests` and bypass the per-platform gate in `scrapers/http.py`; Workday in
+particular rate-limits per client IP across all its tenants, so letting
+Munich's Workday calls (Continental, Airbus) interleave with Europe's would
+trip 429s for both.
 `python -m notifier.clear_chat --feed <feed>` clears only that feed's chat (default `munich`).
 
 Run it on a schedule (cron, systemd timer, etc.) for continuous polling.
@@ -111,6 +121,12 @@ or outside the feed's notify policy). Rows are committed as `pending` before
 any send, and each run first retries the feed's `pending` rows, so an unset
 chat, a Telegram outage or exhausted 429 retries delay notifications instead
 of losing them. Rows pending for more than 7 days go out as one digest.
+
+A message Telegram rejects *for itself* (non-retryable 4xx such as unparseable
+HTML) is skipped so it can't block the queue; after 3 rejections it becomes
+`failed` (reason in `send_error`) and is listed in the health summary.
+Chat-wide 4xx errors (bot removed from the chat, chat/topic not found, bad
+token) are treated like outages: everything stays `pending`.
 
 ### Job lifecycle
 

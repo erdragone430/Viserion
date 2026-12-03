@@ -72,7 +72,7 @@ def demo() -> None:
     assert ps[0].locations[0].endswith(", HU") and ps[0].url == f"https://jobs.smartrecruiters.com/Acme/{ps[0].external_id}"
 
     wd = ats.Workday("acme", host="acme.wd3.myworkdayjobs.com", tenant="acme", site="External",
-                     applied_facets={"locationCountry": ["x"]})
+                     applied_facets={"locationCountry": ["x"]}, search_texts=[""])
     ps, calls = run(wd, load("workday/page1.json"), load("workday/page2.json"), page_size=2)
     assert len(ps) == 3 and [c[2]["offset"] for c in calls] == [0, 2] and calls[0][2]["appliedFacets"] == {"locationCountry": ["x"]}
     assert wd.region_prefiltered and ps[0].external_id.startswith("JR") and ps[0].url.startswith("https://acme.wd3.myworkdayjobs.com/en-US/External/job/")
@@ -91,11 +91,21 @@ def demo() -> None:
     ps, _ = run(wd, load("workday/page1.json"), load("workday/page2.json"), page_size=2)
     assert not wd.incomplete, "flags reset on every run"
 
-    # page cap: stops, flags it
-    wd.page_cap = 1
-    ps, calls = run(wd, load("workday/page1.json"), page_size=2)
-    assert len(calls) == 1 and wd.page_cap_hit
-    wd.page_cap = 100
+    # default: early-career search terms, deduped by externalPath across terms
+    wd2 = ats.Workday("acme", host="acme.wd3.myworkdayjobs.com", tenant="acme", site="External")
+    empty = Resp({"jobPostings": []})
+    terms = len(ats.EARLY_CAREER_QUERIES)
+    ps, calls = run(wd2, load("workday/page1.json"), load("workday/page2.json"),  # term 1: 2 pages
+                    load("workday/page2.json"),                                   # term 2: same job again
+                    *[empty] * (terms - 2), page_size=2)
+    q = list(ats.EARLY_CAREER_QUERIES)
+    assert len(ps) == 3 and [c[2]["searchText"] for c in calls] == [q[0], q[0], *q[1:]]  # term 1 paged twice
+    assert not wd2.incomplete
+
+    # request budget: stops after N requests, flags incomplete
+    wd3 = ats.Workday("acme", host="acme.wd3.myworkdayjobs.com", tenant="acme", site="External", request_budget=2)
+    ps, calls = run(wd3, load("workday/page1.json"), load("workday/page1.json"), page_size=2)
+    assert len(calls) == 2 and wd3.incomplete and len(ps) == 2
 
     orc = ats.OracleRecruiting("acme", host="acme.fa.oraclecloud.com", site_number="CX_1", location_ids=["1", "2"])
     page1 = load("oracle/page1.json")

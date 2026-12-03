@@ -32,6 +32,9 @@ from urllib3.util.retry import Retry
 
 from targets.loader import load_target
 
+_gates: dict[str, "_HostGate"] = {}
+_gates_lock = threading.Lock()
+
 _base = load_target("base") or {}
 USER_AGENT = _base.get("user_agent") or "Mozilla/5.0 (compatible; viserion-job-scraper)"
 TIMEOUT = _base.get("timeout_default", 15)
@@ -41,9 +44,17 @@ DEFAULT_MIN_DELAY_S = 1.0
 MAX_RETRY_AFTER_S = 120  # a server asking for more than this is effectively down for this run
 # gate_key -> (concurrency, min_delay_s); filled from the Europe registry's "host_limits"
 HOST_LIMITS: dict[str, tuple[int, float]] = {
-    "myworkdayjobs.com": (1, 4.0),
+    "myworkdayjobs.com": (1, 6.0),
     "careers.microsoft.com": (1, 4.0),
 }
+
+
+def set_host_limits(limits: dict[str, list | tuple]) -> None:
+    """Override/add gate limits, e.g. the registry's {"myworkdayjobs.com": [1, 8.0]}. Call before fetching."""
+    with _gates_lock:
+        for key, (concurrency, min_delay) in limits.items():
+            HOST_LIMITS[key] = (int(concurrency), float(min_delay))
+            _gates.pop(key, None)
 
 
 def gate_key(host: str) -> str:
@@ -84,8 +95,6 @@ class _HostGate:
         self._slots.release()
 
 
-_gates: dict[str, _HostGate] = {}
-_gates_lock = threading.Lock()
 
 
 def _gate(host: str) -> _HostGate:

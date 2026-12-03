@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 import sqlalchemy.exc
@@ -17,7 +18,15 @@ from config.feeds import FEEDS
 from db.migrate import MigrationError
 from db.models import JobPostingRow, ScraperHealth
 from db.session import SessionLocal, init_db
-from notifier.telegram import digest_chunks, feed_destination, notify_new_job, notify_scraper_health, send_to_feed
+from notifier.telegram import (
+    digest_chunks,
+    feed_destination,
+    message_error,
+    notify_health_summary,
+    notify_new_job,
+    notify_scraper_health,
+    send_to_feed,
+)
 from scrapers.companies import (
     #airbus_ds,
     amazon,
@@ -81,6 +90,16 @@ def health_key(feed: str, company: str) -> str:
 
 PENDING_DIGEST_AFTER = timedelta(days=7)
 DROP_GUARD_RATIO = 0.5
+MAX_SEND_ATTEMPTS = 3
+
+
+@dataclass
+class RunReport:
+    """Collected during a run, sent once at the end as the consolidated health summary."""
+    threshold: int = FAILURE_ALERT_THRESHOLD
+    broken: list[tuple[str, str | None, str, int]] = field(default_factory=list)  # key, ats, error, failures
+    recovered: list[str] = field(default_factory=list)
+    failed_notifications: list[tuple[str, str, str, str]] = field(default_factory=list)  # feed, company, title, error
 
 
 def _notified_elsewhere(session, feeds: list[str], posting) -> bool:
@@ -100,13 +119,17 @@ def _notified_elsewhere(session, feeds: list[str], posting) -> bool:
     ).scalar()
 
 
-def deliver_pending(session, feed: str, company: str | None = None) -> int:
+def deliver_pending(session, feed: str, company: str | None = None, report: RunReport | None = None) -> int:
     """Send this feed's queued (pending) jobs; each is marked sent only after Telegram confirms.
 
-    Any failure (no chat configured, Telegram error incl. exhausted 429 retries)
-    leaves the rest pending for the next run. Rows pending > PENDING_DIGEST_AFTER
-    go out as one digest instead of one message each.
+    * no chat configured, 429 after retries, 5xx, network or chat-level errors: stop, the rest
+      stays pending for the next run;
+    * Telegram rejecting THIS message (non-retryable 4xx, e.g. unparseable HTML): count a send
+      attempt on the row, mark it failed after MAX_SEND_ATTEMPTS (reported), and carry on with
+      the next one - a poison message never blocks the queue.
+    Rows pending > PENDING_DIGEST_AFTER go out as one digest instead of one message each.
     """
+    report = report if report is not None else RunReport()
     q = session.query(JobPostingRow).filter_by(feed=feed, notify_status="pending")
     if company:
         q = q.filter_by(company=company)
@@ -134,9 +157,20 @@ def deliver_pending(session, feed: str, company: str | None = None) -> int:
             delivered = send()
         except sqlalchemy.exc.OperationalError:
             raise
-        except Exception:
-            logger.exception("%s: telegram send failed, %d notifications stay pending", feed, len(rows) - sent)
-            break
+        except Exception as exc:
+            reason = message_error(exc)
+            if reason is None:
+                logger.exception("%s: telegram send failed, %d notifications stay pending", feed, len(rows) - sent)
+                break
+            for r in members:
+                r.send_attempts = (r.send_attempts or 0) + 1
+                r.send_error = reason
+                if r.send_attempts >= MAX_SEND_ATTEMPTS:
+                    r.notify_status = "failed"
+                    report.failed_notifications.append((feed, r.company, r.title, reason))
+            logger.warning("%s: telegram rejected a message (%s), skipping it (%d row(s))", feed, reason, len(members))
+            session.commit()
+            continue
         if not delivered:
             break
         now = datetime.now(timezone.utc)
@@ -160,14 +194,18 @@ def _deactivation_guard(health, scraper, kept: int) -> str | None:
     return None
 
 
-def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich") -> None:
+def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
+                report: RunReport | None = None) -> None:
     cfg = FEEDS[feed]
+    report = report if report is not None else RunReport()
     try:
         key = health_key(feed, scraper.company)
         health = session.get(ScraperHealth, key)
         if health is None:
             health = ScraperHealth(company=key, consecutive_failures=0, feed=feed)
             session.add(health)
+        ats = getattr(scraper, "ats", None)
+        health.ats = ats if isinstance(ats, str) else None  # Munich scrapers have none
 
         run_ts = datetime.now(timezone.utc)
         health.last_run_at = run_ts
@@ -180,10 +218,14 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich")
             health.consecutive_failures += 1
             health.last_error = str(exc)
             logger.exception("scraper failed: %s", key)
-            if health.consecutive_failures >= FAILURE_ALERT_THRESHOLD:
-                notify_scraper_health(key, health.consecutive_failures, str(exc))
+            # reported once, when it crosses the threshold; the recovery is reported too
+            if health.consecutive_failures == FAILURE_ALERT_THRESHOLD:
+                report.broken.append((key, health.ats, f"{type(exc).__name__}: {exc}", health.consecutive_failures))
             session.commit()
             return
+
+        if (health.consecutive_failures or 0) >= FAILURE_ALERT_THRESHOLD:
+            report.recovered.append(key)
 
         silent = seed_mode or (cfg["auto_seed"] and health.seeded_at is None)
         if silent and not seed_mode:
@@ -241,7 +283,7 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich")
 
         session.commit()  # rows are durable (pending) before any send is attempted
         logger.info("%s: %d matching postings", key, len(postings))
-        deliver_pending(session, feed, scraper.company)
+        deliver_pending(session, feed, scraper.company, report)
     except sqlalchemy.exc.OperationalError:
         logger.exception("DB error in %s, aborting scraper run", scraper.company)
         raise
@@ -255,7 +297,12 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="fetch + filter + print; no DB writes, no Telegram")
     args = parser.parse_args()
 
+    # FEEDS order = run order, Munich first on purpose: Munich's scrapers use plain `requests` and
+    # bypass the platform gate in scrapers/http.py (e.g. Continental/Airbus on Workday, which
+    # rate-limits per client IP across all tenants). Running them before Europe means they never
+    # interleave with Europe's gated Workday calls from the same IP.
     feeds = [args.feed] if args.feed else list(FEEDS)
+    assert feeds[0] == "munich" or args.feed, "munich must run first (see above)"
     runs = [(feed, s) for feed in feeds for s in FEED_SCRAPERS[feed] if not args.company or s.company == args.company]
     if args.company and not runs:
         parser.error(f"no scraper with company {args.company!r} in feed(s) {', '.join(feeds)}")
@@ -296,17 +343,18 @@ def main() -> None:
         sys.exit(1)
 
     session = SessionLocal()
+    report = RunReport()
     try:
         # retry last run's undelivered notifications before scraping adds new ones
         for feed in feeds:
             try:
-                deliver_pending(session, feed, args.company)
+                deliver_pending(session, feed, args.company, report)
             except sqlalchemy.exc.OperationalError:
                 logger.critical("DB connection lost, aborting run")
                 sys.exit(1)
         for feed, scraper in runs:
             try:
-                run_scraper(session, scraper, seed_mode=seed_mode, feed=feed)
+                run_scraper(session, scraper, seed_mode=seed_mode, feed=feed, report=report)
             except sqlalchemy.exc.OperationalError:
                 logger.critical("DB connection lost, aborting run")
                 session.rollback()
@@ -316,6 +364,10 @@ def main() -> None:
                 logger.exception("unhandled error running %s, skipping", scraper.company)
     finally:
         session.close()
+        try:
+            notify_health_summary(report)
+        except Exception:
+            logger.exception("could not send the health summary")
 
 
 if __name__ == "__main__":

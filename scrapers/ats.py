@@ -224,22 +224,33 @@ class SmartRecruiters(AtsAdapter):
 
 _WD_POSTED = re.compile(r"Posted (Today|Yesterday|(\d+) Days? Ago)", re.I)
 
+# Workday listings are huge (Airbus: 2000+, capped) and the platform rate-limits per client across
+# tenants, so Europe never pages a full listing: it searches these terms (+ facets) within a budget.
+EARLY_CAREER_QUERIES = ("intern", "internship", "graduate", "student", "werkstudent", "praktikum",
+                        "placement", "summer analyst")
+
 
 class Workday(AtsAdapter):
-    """ids: host, tenant, site, applied_facets (optional), search_text (optional).
+    """ids: host, tenant, site, applied_facets (optional), search_texts (optional, default
+    EARLY_CAREER_QUERIES; [""] = whole listing for small tenants), request_budget (default 15).
+
+    One request per page per search term, results deduped by externalPath across terms; hitting
+    request_budget stops and marks the run incomplete (deactivation guard skips it).
 
     Verified 2026-12-03: POST https://{host}/wday/cxs/{tenant}/{site}/jobs
     {"appliedFacets", "limit": 20, "offset", "searchText"} (Airbus ag.wd3/Airbus, BlackRock
     blackrock.wd1/BlackRock_Professional, Salesforce salesforce.wd12/External_Career_Site).
     * `total` is only populated on offset=0 (see the Munich WorkdayScraper) -> stop on a short page.
     * Rate limit is per client across ALL tenants (see scrapers/http.py) -> gated on myworkdayjobs.com.
-    * searchText "intern" on Airbus still returned the full capped set (total 2000), so scoping
-      relies on facets (e.g. country / locationMainGroup IDs captured from the site's own UI).
+    * searchText narrowing is uneven (Airbus, 2026-12-03): "intern" -> total 2000 (capped),
+      8/20 page-1 titles early-career (fuzzy match); "graduate" -> 379, 20/20. Hence several
+      terms + Europe location facets (found by scripts/discover_ats.py) + a hard request budget.
     * listing rows only carry title, externalPath, locationsText ("Manching" / "3 Locations"),
       postedOn ("Posted Today", "Posted 30+ Days Ago") and bulletFields[0] = requisition id.
     """
     ats = "workday"
     page_size = 20
+    request_budget = 15
 
     @property
     def region_prefiltered(self) -> bool:  # facets given = server already scoped the region
@@ -247,23 +258,33 @@ class Workday(AtsAdapter):
 
     def fetch_raw(self) -> Any:
         url = f"https://{self.ids['host']}/wday/cxs/{self.ids['tenant']}/{self.ids['site']}/jobs"
-        jobs, page = [], 0
-        while not self._cap(page):
-            try:
-                batch = self._json("POST", url, json={
-                    "appliedFacets": self.ids.get("applied_facets") or {},
-                    "limit": self.page_size,
-                    "offset": page * self.page_size,
-                    "searchText": self.ids.get("search_text", ""),
-                }).get("jobPostings", [])
-            except Exception as exc:
-                self._partial(exc, len(jobs))
-                break
-            jobs.extend(batch)
-            if len(batch) < self.page_size:
-                break
-            page += 1
-        return jobs
+        budget = int(self.ids.get("request_budget", self.request_budget))
+        jobs: dict[str, dict] = {}
+        requests_made = 0
+        for term in self.ids.get("search_texts") or EARLY_CAREER_QUERIES:
+            page = 0
+            while True:
+                if requests_made >= budget:
+                    self.incomplete = True
+                    logger.warning("workday/%s: request budget %d used up, listing incomplete", self.company, budget)
+                    return list(jobs.values())
+                requests_made += 1
+                try:
+                    batch = self._json("POST", url, json={
+                        "appliedFacets": self.ids.get("applied_facets") or {},
+                        "limit": self.page_size,
+                        "offset": page * self.page_size,
+                        "searchText": term,
+                    }).get("jobPostings", [])
+                except Exception as exc:
+                    self._partial(exc, len(jobs))
+                    return list(jobs.values())
+                for j in batch:
+                    jobs.setdefault(j.get("externalPath") or j.get("title", ""), j)
+                if len(batch) < self.page_size:
+                    break
+                page += 1
+        return list(jobs.values())
 
     @staticmethod
     def _posted(text: str | None) -> datetime | None:

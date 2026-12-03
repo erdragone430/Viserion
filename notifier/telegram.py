@@ -115,7 +115,54 @@ def digest_chunks(rows, header: str) -> list[tuple[str, list]]:
     return chunks
 
 
+# Telegram answers some 4xx for the whole chat, not one message (bot removed, wrong chat/topic,
+# bad token). Those must keep the queue pending - counting them per message would fail every job.
+_CHAT_LEVEL_ERRORS = ("chat not found", "thread not found", "bot was kicked", "bot was blocked",
+                      "not enough rights", "have no rights", "need administrator rights", "unauthorized",
+                      "chat_write_forbidden", "group chat was upgraded")
+
+
+def message_error(exc: Exception) -> str | None:
+    """Telegram's reason if THIS message was rejected (non-retryable 4xx), else None (retry next run).
+
+    None for 429 (retries already exhausted), 5xx, network errors and chat-level 4xx.
+    """
+    resp = getattr(exc, "response", None)
+    if resp is None or not (400 <= resp.status_code < 500) or resp.status_code in (401, 404, 429):
+        return None
+    try:
+        description = resp.json().get("description") or ""
+    except Exception:
+        description = getattr(resp, "text", "") or ""
+    if any(marker in description.lower() for marker in _CHAT_LEVEL_ERRORS):
+        return None
+    return f"{resp.status_code}: {description or 'rejected'}"
+
+
+def notify_health_summary(report) -> bool:
+    """One consolidated message per run (admin chat, else the Munich chat); False if nothing to say."""
+    lines = []
+    if report.broken:
+        lines.append(f"❌ <b>Failing</b> ({report.threshold}+ runs in a row):")
+        lines += [f"• {_e(key)}{f' [{_e(ats)}]' if ats else ''} — {_e(err[:200])} ({n}×)" for key, ats, err, n in report.broken]
+    if report.recovered:
+        lines.append("✅ <b>Recovered</b>:")
+        lines += [f"• {_e(key)}" for key in report.recovered]
+    if report.failed_notifications:
+        lines.append("📭 <b>Undeliverable notifications</b> (gave up after repeated rejections):")
+        lines += [f"• {_e(feed)}/{_e(company)} — {_e(title[:80])}: {_e(err[:150])}"
+                  for feed, company, title, err in report.failed_notifications]
+    if not lines:
+        return False
+    text = "\n".join(["⚠️ <b>SCRAPER HEALTH</b>"] + lines)
+    if len(text) > MAX_MESSAGE_CHARS:
+        text = text[:MAX_MESSAGE_CHARS - 20].rsplit("\n", 1)[0] + "\n… (truncated)"
+    _send(text, os.environ.get("TELEGRAM_ADMIN_CHAT_ID") or CHAT_ID)
+    return True
+
+
 def notify_scraper_health(company: str, consecutive_failures: int, last_error: str) -> None:
+    """Immediate alert for run-level failures (DB unreachable, migration aborted); scrapers use the summary."""
     # admin chat if configured, else the Munich chat (pre-feed behaviour)
     _send(
         f"⚠️ <b>SCRAPER HEALTH ALERT</b>\n"

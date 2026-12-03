@@ -20,10 +20,13 @@ class JobPostingRow(Base):
     # --- schema v1 (see db/migrate.py); all nullable/defaulted so pre-v1 rows stay valid
     last_seen_at = Column(DateTime)
     # delivery queue: pending -> sent (only once Telegram confirmed; notified_at = then).
-    # seeded = stored by a (auto-)seed run; suppressed = skip_if_notified_in / out of notify policy.
+    # seeded = stored by a (auto-)seed run; suppressed = skip_if_notified_in / out of notify policy;
+    # failed = Telegram rejected this specific message MAX_SEND_ATTEMPTS times (send_error says why).
     # No server default on purpose: every insert must decide its status explicitly.
     notify_status = Column(Text, nullable=False)
     notified_at = Column(DateTime)
+    send_attempts = Column(Integer, nullable=False, server_default=text("0"))  # message-specific rejections only
+    send_error = Column(Text)
     is_active = Column(Boolean, nullable=False, server_default=text("1"))
     missed_runs = Column(Integer, nullable=False, server_default=text("0"))  # consecutive successful runs it was absent from
     category = Column(Text)

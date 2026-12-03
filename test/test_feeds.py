@@ -211,7 +211,55 @@ def pipeline() -> None:
     assert {r.notify_status for k, r in _rows(session, "europe_tech").items() if k in "567"} == {"sent"}
 
     deactivation(session, notify)
+    poison(session)
     session.close()
+
+
+class TgError(Exception):
+    """Shaped like requests.HTTPError: .response with status_code + Telegram's JSON description."""
+    def __init__(self, status, description):
+        super().__init__(f"{status} {description}")
+        self.response = type("R", (), {"status_code": status, "json": lambda _self: {"description": description}})()
+
+
+def poison(session) -> None:
+    """A message Telegram rejects for itself must not block the ones behind it."""
+    for i in ("p", "g1", "g2"):
+        session.add(JobPostingRow(feed="europe_tech", company="tg", external_id=i, title=f"T {i}",
+                                  notify_status="pending", first_seen_at=datetime.now(timezone.utc).replace(tzinfo=None)))
+    session.commit()
+
+    def fake_notify(row, feed):
+        if row.external_id == "p":
+            raise TgError(400, "Bad Request: can't parse entities: Unsupported start tag")
+        return True
+
+    report = se.RunReport()
+    for _ in range(3):  # three runs
+        with patch.object(se, "notify_new_job", side_effect=fake_notify):
+            se.deliver_pending(session, "europe_tech", "tg", report)
+    rows = _rows(session, "europe_tech", "tg")
+    assert (rows["g1"].notify_status, rows["g2"].notify_status) == ("sent", "sent"), "good rows behind the poison row go out"
+    assert (rows["p"].notify_status, rows["p"].send_attempts) == ("failed", 3)
+    assert "can't parse entities" in rows["p"].send_error
+    assert report.failed_notifications == [("europe_tech", "tg", "T p", rows["p"].send_error)]
+
+    # chat-level 4xx (bot kicked / chat not found) and 429/5xx: stop + stay pending, never count as poison
+    session.add(JobPostingRow(feed="europe_tech", company="tg", external_id="k", title="T k", notify_status="pending"))
+    session.commit()
+    for exc in (TgError(403, "Forbidden: bot was kicked from the group chat"), TgError(400, "Bad Request: chat not found"),
+                TgError(429, "Too Many Requests: retry after 5"), TgError(502, "Bad Gateway"), ConnectionError("reset")):
+        with patch.object(se, "notify_new_job", side_effect=exc):
+            se.deliver_pending(session, "europe_tech", "tg")
+    k = _rows(session, "europe_tech", "tg")["k"]
+    assert (k.notify_status, k.send_attempts) == ("pending", 0)
+
+    # the summary message itself
+    sent, p = _capture()
+    with p:
+        assert telegram.notify_health_summary(report)
+        assert not telegram.notify_health_summary(se.RunReport()), "nothing to report -> no message"
+    assert len(sent) == 1 and "Undeliverable" in sent[0]["text"] and "T p" in sent[0]["text"]
 
 
 def deactivation(session, notify) -> None:
@@ -219,15 +267,17 @@ def deactivation(session, notify) -> None:
     ten = [_job(i, "gd") for i in range(10)]
     s = lambda postings: se.run_scraper(session, FakeScraper("gd", postings), feed="europe_tech")
     missed = lambda: {k: (r.missed_runs, r.is_active) for k, r in _rows(session, "europe_tech", "gd").items()}
-    with notify, patch.object(se, "notify_scraper_health") as alert:
+    report = se.RunReport()
+    with notify:
         s(ten)                      # auto-seed
         s(ten[:9])                  # job 9 missing: 1
         for _ in range(5):          # failures never count
-            se.run_scraper(session, FakeScraper("gd", error=RuntimeError("down")), feed="europe_tech")
-        s([])                       # 0 jobs: guard
+            se.run_scraper(session, FakeScraper("gd", error=RuntimeError("down")), feed="europe_tech", report=report)
+        assert [(k, n) for k, _, _, n in report.broken] == [("europe_tech:gd", 3)], "reported once, at the threshold"
+        se.run_scraper(session, FakeScraper("gd", []), feed="europe_tech", report=report)  # 0 jobs: guard
+        assert report.recovered == ["europe_tech:gd"]
         s(ten[:2])                  # 9 -> 2 is a >50% drop: guard (job 2..9 untouched)
         s(ten[:2])                  # 2 -> 2: counts again -> job 9: 2, jobs 2..8: 1
-    assert alert.call_args_list[0].args[:2] == ("europe_tech:gd", 3)
     assert missed()["9"] == (2, True) and missed()["5"] == (1, True), missed()
 
     capped = FakeScraper("gd", ten[:2])
