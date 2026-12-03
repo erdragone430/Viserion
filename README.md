@@ -102,6 +102,23 @@ Schema v1 (feeds) rebuilds `job_postings` so dedup is per feed —
 untouched (and a SYSTEM health alert). The step runs in one transaction, so a
 failure mid-way rolls back completely. Later runs are no-ops.
 
+### Notification queue
+
+Every new posting row gets a `notify_status`: `pending` (to send), `sent`
+(Telegram confirmed it; `notified_at` set), `seeded` (stored by a seed run)
+or `suppressed` (already announced in another feed via `skip_if_notified_in`,
+or outside the feed's notify policy). Rows are committed as `pending` before
+any send, and each run first retries the feed's `pending` rows, so an unset
+chat, a Telegram outage or exhausted 429 retries delay notifications instead
+of losing them. Rows pending for more than 7 days go out as one digest.
+
+### Job lifecycle
+
+`last_seen_at` / `missed_runs` / `is_active`: a posting absent from N (3)
+consecutive successful runs is marked inactive (it reactivates silently if it
+returns). A run doesn't count when it returned 0 jobs, dropped more than 50%
+vs the scraper's previous run, or hit a page cap — it's logged instead.
+
 ### Feed seeding
 
 `--seed` / `SEED_MODE=true` apply to the selected feed(s): `--seed --feed europe_tech`.
@@ -131,13 +148,45 @@ Seed mode still fetches, dedups, and inserts postings, and still updates
 `scraper_health` normally — it only suppresses the per-job Telegram
 notification. Scraper-health failure alerts are never suppressed.
 
+## Deploy & rollback
+
+The first scheduler run after deploying the feeds branch migrates the DB to
+schema v1 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
+newest backups are kept).
+
+**The migration is one-way for older code**: pre-feeds code (`main` before
+this branch) inserts with `ON CONFLICT (company, external_id)`, a constraint
+that no longer exists, so every scraper would fail. To roll back:
+
+```bash
+# stop the cron/timer first so nothing writes during the restore
+cd /opt/job_scraper/viserion
+git checkout <previous commit>
+cp data/jobs.db data/jobs.db.v1-aside            # keep what the new code collected
+cp data/jobs.db.bak-<timestamp> data/jobs.db     # pre-migration copy
+rm -f data/jobs.db-wal data/jobs.db-shm          # stale WAL files belong to the v1 DB
+```
+
+Postings collected between the migration and the rollback are only in the
+`v1-aside` copy.
+
+### Scheduling (proposed)
+
+Both feeds share one SQLite file, so wrap runs in the same `flock` (`-w`
+waits for a running pass instead of skipping):
+
+```cron
+# hourly: all feeds (europe_tech no-ops until it has scrapers configured)
+0 * * * *  cd /opt/job_scraper/viserion && flock -w 1800 /tmp/viserion.lock .venv/bin/python scheduler_entrypoint.py >> logs/scheduler.log 2>&1
+```
+
 ## CI / CD
 
 Two GitHub Actions workflows:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **Test** (`.github/workflows/test.yml`) | Push to `main` | Runs the test suite — `test_clear_chat`, `test_seed_mode`, `test_feeds`, `test_migration` (all in-memory SQLite, no external service needed) |
+| **Test** (`.github/workflows/test.yml`) | Push to `main` | Runs the test suite — `test_clear_chat`, `test_seed_mode`, `test_feeds`, `test_migration`, `test_notifier` (all in-memory SQLite, no external service needed) |
 | **Deploy** (`.github/workflows/deploy.yml`) | Manual (`workflow_dispatch`) | SSHes into the production server, pulls the latest code, and runs `deploy/deploy.sh` to rebuild the dashboard container |
 
 Testing is automatic on every push. Deployment is manual — use the

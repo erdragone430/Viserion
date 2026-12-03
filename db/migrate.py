@@ -6,18 +6,20 @@
 v0 -> v1 (Europe feed):
   * job_postings is REBUILT: SQLite can't alter a UNIQUE constraint in place,
     and dedup moves from (company, external_id) to (feed, company, external_id).
-    Existing rows become feed='munich'; notified_at=first_seen_at (pre-v1 we
-    can't tell seeded from notified rows, so treat them as notified - that only
-    matters for europe_tech's skip_if_notified_in=[munich] check).
-  * scraper_health gains feed/ats/seeded_at; sent_telegram_messages gains thread_id.
+    Existing rows become feed='munich', notify_status='sent', notified_at=first_seen_at.
+    Pre-v1 we can't tell seeded rows from notified ones, so all count as sent -
+    that only matters for europe_tech's skip_if_notified_in=[munich] check.
+  * scraper_health gains feed/ats/seeded_at/last_job_count; sent_telegram_messages gains thread_id.
 
 A verified copy of the DB file is written to <db>.bak-<UTC timestamp> before
-any change; if that fails nothing is touched. The step itself runs in one
+any change (the KEEP_BACKUPS newest are kept); if that fails nothing is touched. The step itself runs in one
 transaction, so a failure mid-way leaves the DB exactly as it was.
 """
 from __future__ import annotations
 
+import glob
 import logging
+import os
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -30,6 +32,7 @@ from .models import JobPostingRow
 logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
+KEEP_BACKUPS = 5
 
 
 class MigrationError(RuntimeError):
@@ -51,6 +54,10 @@ def backup(con: sqlite3.Connection, db_path: str) -> str:
     except Exception as exc:
         raise MigrationError(f"backup to {dest} failed: {exc}") from exc
     logger.info("pre-migration backup written: %s (%d job_postings rows)", dest, src_n)
+    # timestamped names sort chronologically
+    for old in sorted(glob.glob(f"{glob.escape(db_path)}.bak-*"))[:-KEEP_BACKUPS]:
+        os.remove(old)
+        logger.info("removed old backup %s (keeping %d newest)", old, KEEP_BACKUPS)
     return dest
 
 
@@ -61,15 +68,16 @@ def _v1(con: sqlite3.Connection) -> None:
     con.execute(create_new)
     con.execute(
         "INSERT INTO job_postings (id, feed, company, external_id, title, location, url, department,"
-        " posted_at, first_seen_at, last_seen_at, notified_at)"
+        " posted_at, first_seen_at, last_seen_at, notify_status, notified_at)"
         " SELECT id, 'munich', company, external_id, title, location, url, department,"
-        " posted_at, first_seen_at, first_seen_at, first_seen_at FROM job_postings_v0"
+        " posted_at, first_seen_at, first_seen_at, 'sent', first_seen_at FROM job_postings_v0"
     )
     con.execute("DROP TABLE job_postings_v0")
     if "scraper_health" in tables:
         con.execute("ALTER TABLE scraper_health ADD COLUMN feed TEXT")
         con.execute("ALTER TABLE scraper_health ADD COLUMN ats TEXT")
         con.execute("ALTER TABLE scraper_health ADD COLUMN seeded_at DATETIME")
+        con.execute("ALTER TABLE scraper_health ADD COLUMN last_job_count INTEGER")
         con.execute("UPDATE scraper_health SET feed = 'munich'")
     if "sent_telegram_messages" in tables:
         con.execute("ALTER TABLE sent_telegram_messages ADD COLUMN thread_id TEXT")

@@ -46,36 +46,39 @@ def _old_db(d):
 def demo() -> None:
     with tempfile.TemporaryDirectory() as d:
         path, engine = _old_db(d)
+        for i in range(7):  # pre-existing older backups: retention keeps the 5 newest incl. the new one
+            open(f"{path}.bak-2026010{i}T000000000000Z", "w").close()
         m.migrate(engine)
         Base.metadata.create_all(engine)
 
         con = sqlite3.connect(path)
         assert con.execute("PRAGMA user_version").fetchone()[0] == 1
-        rows = con.execute("SELECT feed, company, external_id, title, notified_at, is_active, missed_runs"
+        rows = con.execute("SELECT feed, company, external_id, title, notify_status, notified_at, is_active, missed_runs"
                            " FROM job_postings ORDER BY id").fetchall()
-        assert rows == [("munich", "acme", "1", "Intern", "2026-07-01 10:00:00", 1, 0),
-                        ("munich", "acme", "2", "Werkstudent", "2026-07-02 10:00:00", 1, 0)], rows
+        assert rows == [("munich", "acme", "1", "Intern", "sent", "2026-07-01 10:00:00", 1, 0),
+                        ("munich", "acme", "2", "Werkstudent", "sent", "2026-07-02 10:00:00", 1, 0)], rows
         # new unique key: same job allowed once per feed, still rejected twice in one feed
-        con.execute("INSERT INTO job_postings (feed, company, external_id, title) VALUES ('europe_tech','acme','1','Intern')")
+        ins = "INSERT INTO job_postings (feed, company, external_id, title, notify_status) VALUES (?, 'acme', '1', 'x', 'pending')"
+        con.execute(ins, ("europe_tech",))
         try:
-            con.execute("INSERT INTO job_postings (feed, company, external_id, title) VALUES ('munich','acme','1','x')")
+            con.execute(ins, ("munich",))
             raise AssertionError("per-feed unique constraint missing")
         except sqlite3.IntegrityError:
             pass
         con.rollback()
-        assert con.execute("SELECT feed, seeded_at FROM scraper_health").fetchall() == [("munich", None)]
+        assert con.execute("SELECT feed, seeded_at, last_job_count FROM scraper_health").fetchall() == [("munich", None, None)]
         assert con.execute("SELECT chat_id, thread_id FROM sent_telegram_messages").fetchall() == [("123", None)]
         con.close()
 
-        backups = glob.glob(path + ".bak-*")
-        assert len(backups) == 1, backups
-        bak = sqlite3.connect(backups[0])
+        backups = sorted(glob.glob(path + ".bak-*"))
+        assert len(backups) == m.KEEP_BACKUPS and backups[0].endswith("20260103T000000000000Z"), backups
+        bak = sqlite3.connect(backups[-1])  # the real (newest) one
         assert bak.execute("SELECT count(*) FROM job_postings").fetchone()[0] == 2
         assert "feed" not in [c[1] for c in bak.execute("PRAGMA table_info(job_postings)")], "backup is pre-migration"
         bak.close()
 
         m.migrate(engine)  # idempotent: no second backup, no error
-        assert len(glob.glob(path + ".bak-*")) == 1
+        assert sorted(glob.glob(path + ".bak-*")) == backups
         engine.dispose()
 
     # backup failure aborts with the DB untouched

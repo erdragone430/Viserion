@@ -24,3 +24,4 @@ jobs:
           python -m test.test_seed_mode
           python -m test.test_feeds
           python -m test.test_migration
+          python -m test.test_notifier

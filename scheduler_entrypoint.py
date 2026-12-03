@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import sqlalchemy.exc
 from sqlalchemy import exists, or_
@@ -17,7 +17,7 @@ from config.feeds import FEEDS
 from db.migrate import MigrationError
 from db.models import JobPostingRow, ScraperHealth
 from db.session import SessionLocal, init_db
-from notifier.telegram import notify_new_job, notify_scraper_health
+from notifier.telegram import digest_chunks, feed_destination, notify_new_job, notify_scraper_health, send_to_feed
 from scrapers.companies import (
     #airbus_ds,
     amazon,
@@ -79,7 +79,12 @@ def health_key(feed: str, company: str) -> str:
     return company if feed == "munich" else f"{feed}:{company}"
 
 
-def _already_notified(session, feeds: list[str], posting) -> bool:
+PENDING_DIGEST_AFTER = timedelta(days=7)
+DROP_GUARD_RATIO = 0.5
+
+
+def _notified_elsewhere(session, feeds: list[str], posting) -> bool:
+    """True if another feed already sent (or has queued) this job - same company + same id or URL."""
     if not feeds:
         return False
     same_job = JobPostingRow.external_id == posting.external_id
@@ -89,10 +94,68 @@ def _already_notified(session, feeds: list[str], posting) -> bool:
         exists().where(
             JobPostingRow.feed.in_(feeds),
             JobPostingRow.company == posting.company,
-            JobPostingRow.notified_at.is_not(None),
+            JobPostingRow.notify_status.in_(("sent", "pending")),  # pending there = it will be sent there
             same_job,
         )
     ).scalar()
+
+
+def deliver_pending(session, feed: str, company: str | None = None) -> int:
+    """Send this feed's queued (pending) jobs; each is marked sent only after Telegram confirms.
+
+    Any failure (no chat configured, Telegram error incl. exhausted 429 retries)
+    leaves the rest pending for the next run. Rows pending > PENDING_DIGEST_AFTER
+    go out as one digest instead of one message each.
+    """
+    q = session.query(JobPostingRow).filter_by(feed=feed, notify_status="pending")
+    if company:
+        q = q.filter_by(company=company)
+    rows = q.order_by(JobPostingRow.id).all()
+    if not rows:
+        return 0
+    if feed_destination(feed) is None:
+        logger.warning("%s: %d notifications pending, no chat configured", feed, len(rows))
+        return 0
+
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - PENDING_DIGEST_AFTER
+    stale = [r for r in rows if r.first_seen_at and r.first_seen_at < cutoff]
+    stale_set = set(stale)
+    batches = []
+    if stale:
+        logger.warning("%s: %d pending notifications older than %s, sending as a digest",
+                       feed, len(stale), PENDING_DIGEST_AFTER)
+        header = f"🗂 <b>{len(stale)} older postings</b> (queued > {PENDING_DIGEST_AFTER.days} days, not delivered earlier)"
+        batches += [(lambda text=text: send_to_feed(text, feed), members) for text, members in digest_chunks(stale, header)]
+    batches += [(lambda r=r: notify_new_job(r, feed), [r]) for r in rows if r not in stale_set]
+
+    sent = 0
+    for send, members in batches:
+        try:
+            delivered = send()
+        except sqlalchemy.exc.OperationalError:
+            raise
+        except Exception:
+            logger.exception("%s: telegram send failed, %d notifications stay pending", feed, len(rows) - sent)
+            break
+        if not delivered:
+            break
+        now = datetime.now(timezone.utc)
+        for r in members:
+            r.notify_status, r.notified_at = "sent", now
+        session.commit()  # per message: a crash mid-batch must not resend what already went out
+        sent += len(members)
+    return sent
+
+
+def _deactivation_guard(health, scraper, kept: int) -> str | None:
+    """Reason to NOT count this run toward missed_runs, or None. A suspicious run must not retire jobs."""
+    if kept == 0:
+        return "0 jobs returned"
+    if health.last_job_count and kept < health.last_job_count * DROP_GUARD_RATIO:
+        return f"job count dropped {health.last_job_count} -> {kept} (>{DROP_GUARD_RATIO:.0%})"
+    if getattr(scraper, "page_cap_hit", False):
+        return "page cap hit, listing incomplete"
+    return None
 
 
 def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich") -> None:
@@ -132,7 +195,18 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich")
 
         for posting in postings:
             row_key = dict(feed=feed, company=posting.company, external_id=posting.external_id)
-            stmt = sqlite_insert(JobPostingRow).values(
+            exists_row = session.query(exists().where(*(getattr(JobPostingRow, k) == v for k, v in row_key.items()))).scalar()
+            if exists_row:
+                session.query(JobPostingRow).filter_by(**row_key).update(
+                    {"last_seen_at": run_ts, "missed_runs": 0, "is_active": True})
+                continue
+            if silent:
+                status = "seeded"
+            elif _notified_elsewhere(session, cfg["skip_if_notified_in"], posting):
+                status = "suppressed"
+            else:
+                status = "pending"
+            session.execute(sqlite_insert(JobPostingRow).values(
                 **row_key,
                 title=posting.title,
                 location=posting.location,
@@ -140,27 +214,30 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich")
                 department=posting.department,
                 posted_at=posting.posted_at,
                 last_seen_at=run_ts,
-            ).on_conflict_do_nothing(index_elements=["feed", "company", "external_id"])
-            if session.execute(stmt).rowcount:
-                if not silent and not _already_notified(session, cfg["skip_if_notified_in"], posting):
-                    if notify_new_job(posting, feed):
-                        session.query(JobPostingRow).filter_by(**row_key).update({"notified_at": run_ts})
-            else:
-                session.query(JobPostingRow).filter_by(**row_key).update(
-                    {"last_seen_at": run_ts, "missed_runs": 0, "is_active": True})
+                notify_status=status,
+            ).on_conflict_do_nothing(index_elements=["feed", "company", "external_id"]))  # same id twice in one listing
 
         # only reached on a successful fetch, so a failed run never deactivates anything
-        missing = session.query(JobPostingRow).filter(
-            JobPostingRow.feed == feed,
-            JobPostingRow.company == scraper.company,
-            or_(JobPostingRow.last_seen_at.is_(None), JobPostingRow.last_seen_at < run_ts),
-        )
-        missing.update({"missed_runs": JobPostingRow.missed_runs + 1}, synchronize_session=False)
-        missing.filter(JobPostingRow.missed_runs >= cfg["deactivate_after_missed_runs"]).update(
-            {"is_active": False}, synchronize_session=False)
+        guard = _deactivation_guard(health, scraper, len(postings))
+        # baseline moves even when the drop guard trips (a real drop only delays deactivation one run),
+        # but never to 0: an empty run would otherwise disarm the drop check for the run after it
+        if postings:
+            health.last_job_count = len(postings)
+        if guard:
+            logger.warning("%s: not counting this run toward deactivation: %s", key, guard)
+        else:
+            missing = session.query(JobPostingRow).filter(
+                JobPostingRow.feed == feed,
+                JobPostingRow.company == scraper.company,
+                or_(JobPostingRow.last_seen_at.is_(None), JobPostingRow.last_seen_at < run_ts),
+            )
+            missing.update({"missed_runs": JobPostingRow.missed_runs + 1}, synchronize_session=False)
+            missing.filter(JobPostingRow.missed_runs >= cfg["deactivate_after_missed_runs"]).update(
+                {"is_active": False}, synchronize_session=False)
 
-        session.commit()
+        session.commit()  # rows are durable (pending) before any send is attempted
         logger.info("%s: %d matching postings", key, len(postings))
+        deliver_pending(session, feed, scraper.company)
     except sqlalchemy.exc.OperationalError:
         logger.exception("DB error in %s, aborting scraper run", scraper.company)
         raise
@@ -216,6 +293,13 @@ def main() -> None:
 
     session = SessionLocal()
     try:
+        # retry last run's undelivered notifications before scraping adds new ones
+        for feed in feeds:
+            try:
+                deliver_pending(session, feed, args.company)
+            except sqlalchemy.exc.OperationalError:
+                logger.critical("DB connection lost, aborting run")
+                sys.exit(1)
         for feed, scraper in runs:
             try:
                 run_scraper(session, scraper, seed_mode=seed_mode, feed=feed)

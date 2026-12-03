@@ -7,6 +7,7 @@ escaped, and clear_chat only ever touches the selected feed's chat.
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
@@ -130,8 +131,14 @@ def _job(i, company="acme", url=None):
     return JobPosting(company=company, external_id=str(i), title=f"Job {i}", location="Munich", url=url)
 
 
+def _rows(session, feed, company="acme"):
+    session.expire_all()
+    return {r.external_id: r for r in session.query(JobPostingRow).filter_by(feed=feed, company=company)}
+
+
 def pipeline() -> None:
-    """run_scraper per feed: dedup, auto-seed marker, skip_if_notified_in, deactivation."""
+    """run_scraper per feed: dedup, auto-seed marker, delivery queue, skip_if_notified_in."""
+    telegram.MIN_INTERVAL_S = 0
     os.environ["TELEGRAM_CHAT_ID_EUROPE"] = "222"
     session = SessionLocal()
     notify = patch.object(se, "notify_new_job", return_value=True)
@@ -139,10 +146,12 @@ def pipeline() -> None:
     def notified_ids(mock):
         return [(c.args[0].external_id, c.args[1]) for c in mock.call_args_list]
 
-    # Munich: no auto-seed, notifies on first sight exactly as before
+    # Munich: no auto-seed, notifies on first sight exactly as before -> sent
     with notify as m:
         se.run_scraper(session, FakeScraper("acme", [_job(1), _job(2, url="https://acme/2")]))
     assert notified_ids(m) == [("1", "munich"), ("2", "munich")]
+    assert {k: r.notify_status for k, r in _rows(session, "munich").items()} == {"1": "sent", "2": "sent"}
+    assert all(r.notified_at for r in _rows(session, "munich").values())
 
     # Europe first successful fetch with 0 kept jobs: still marks seeded_at, sends nothing
     with notify as m:
@@ -152,41 +161,87 @@ def pipeline() -> None:
     assert health.seeded_at is not None and health.feed == "europe_tech"
     assert session.get(ScraperHealth, "acme").feed == "munich", "munich health key unchanged"
 
-    # ...so its first real posting afterwards IS notified (zero-rows heuristic would have swallowed it)
-    # job 1 is already in Munich -> stored for Europe (own row) but not re-notified; job 2 matches by URL
+    # ...so its first real posting afterwards IS notified (zero-rows heuristic would have swallowed it).
+    # job 1 is already sent in Munich -> own Europe row, suppressed; "2b" matches Munich's job 2 by URL
     jobs = [_job(1), _job("2b", url="https://acme/2"), _job(3)]
     with notify as m:
         se.run_scraper(session, FakeScraper("acme", jobs), feed="europe_tech")
     assert notified_ids(m) == [("3", "europe_tech")], notified_ids(m)
-    rows = session.query(JobPostingRow).filter_by(feed="europe_tech").all()
-    assert sorted(r.external_id for r in rows) == ["1", "2b", "3"], "per-feed dedup: Europe keeps its own rows"
-    assert [r.external_id for r in rows if r.notified_at] == ["3"]
+    assert {k: r.notify_status for k, r in _rows(session, "europe_tech").items()} == \
+        {"1": "suppressed", "2b": "suppressed", "3": "sent"}
 
     # a company never fetched before (seeded_at NULL) auto-seeds silently, even with jobs
     with notify as m:
         se.run_scraper(session, FakeScraper("newco", [_job(1, "newco")]), feed="europe_tech")
-    assert m.call_count == 0
+    assert m.call_count == 0 and _rows(session, "europe_tech", "newco")["1"].notify_status == "seeded"
 
-    # deactivation: only successful runs count; a failed run changes nothing
-    def row3():
-        session.expire_all()
-        return session.query(JobPostingRow).filter_by(feed="europe_tech", company="acme", external_id="3").one()
-    with notify, patch.object(se, "notify_scraper_health") as alert:
-        se.run_scraper(session, FakeScraper("acme", [_job(1)]), feed="europe_tech")
-        se.run_scraper(session, FakeScraper("acme", [_job(1)]), feed="europe_tech")
-        for _ in range(5):
-            se.run_scraper(session, FakeScraper("acme", error=RuntimeError("down")), feed="europe_tech")
-    assert alert.call_args_list[0].args[:2] == ("europe_tech:acme", 3)
-    assert (row3().missed_runs, row3().is_active) == (2, True), (row3().missed_runs, row3().is_active)
-    with notify:
-        se.run_scraper(session, FakeScraper("acme", [_job(1)]), feed="europe_tech")
-    assert (row3().missed_runs, row3().is_active) == (3, False)
+    # --- delivery queue -------------------------------------------------------------
+    # chat unset: stored as pending, nothing sent, nothing lost
+    os.environ.pop("TELEGRAM_CHAT_ID_EUROPE")
     with notify as m:
-        se.run_scraper(session, FakeScraper("acme", [_job(1), _job(3)]), feed="europe_tech")
-    assert (row3().missed_runs, row3().is_active) == (0, True) and m.call_count == 0, "reappearing job: reactivated, not re-notified"
-    munich_1 = session.query(JobPostingRow).filter_by(feed="munich", external_id="1").one()
-    assert munich_1.is_active, "Europe runs never touch Munich rows"
+        se.run_scraper(session, FakeScraper("acme", jobs + [_job(4)]), feed="europe_tech")
+    assert m.call_count == 0 and _rows(session, "europe_tech")["4"].notify_status == "pending"
+
+    # Telegram failing (e.g. 429s exhausted): stays pending, no notified_at
+    os.environ["TELEGRAM_CHAT_ID_EUROPE"] = "222"
+    with patch.object(se, "notify_new_job", side_effect=RuntimeError("429 retries exhausted")):
+        se.deliver_pending(session, "europe_tech")
+    assert (_rows(session, "europe_tech")["4"].notify_status, _rows(session, "europe_tech")["4"].notified_at) == ("pending", None)
+
+    # next run retries the queue before scraping (main) / after this scraper's inserts (run_scraper)
+    with notify as m:
+        se.run_scraper(session, FakeScraper("acme", jobs + [_job(4)]), feed="europe_tech")
+    assert notified_ids(m) == [("4", "europe_tech")]
+    assert _rows(session, "europe_tech")["4"].notify_status == "sent" and _rows(session, "europe_tech")["4"].notified_at
+
+    # pending > 7 days -> one digest (marked sent only after it went out), fresh ones individually
+    for i in (5, 6):
+        session.add(JobPostingRow(feed="europe_tech", company="acme", external_id=str(i), title=f"Old & {i}",
+                                  url=f"https://acme/{i}", notify_status="pending",
+                                  first_seen_at=datetime(2026, 1, 1)))
+    session.add(JobPostingRow(feed="europe_tech", company="acme", external_id="7", title="Fresh",
+                              notify_status="pending", first_seen_at=datetime.now(timezone.utc).replace(tzinfo=None)))
+    session.commit()
+    sent, p = _capture()
+    with p:
+        assert se.deliver_pending(session, "europe_tech") == 3
+    assert len(sent) == 2, [m["text"] for m in sent]
+    assert sent[0]["text"].startswith("🗂 <b>2 older postings</b>") and "Old &amp; 5" in sent[0]["text"] and "Old &amp; 6" in sent[0]["text"]
+    assert "Fresh" in sent[1]["text"]
+    assert {r.notify_status for k, r in _rows(session, "europe_tech").items() if k in "567"} == {"sent"}
+
+    deactivation(session, notify)
     session.close()
+
+
+def deactivation(session, notify) -> None:
+    """Only successful, plausible runs count toward missed_runs; munich rows untouched by Europe."""
+    ten = [_job(i, "gd") for i in range(10)]
+    s = lambda postings: se.run_scraper(session, FakeScraper("gd", postings), feed="europe_tech")
+    missed = lambda: {k: (r.missed_runs, r.is_active) for k, r in _rows(session, "europe_tech", "gd").items()}
+    with notify, patch.object(se, "notify_scraper_health") as alert:
+        s(ten)                      # auto-seed
+        s(ten[:9])                  # job 9 missing: 1
+        for _ in range(5):          # failures never count
+            se.run_scraper(session, FakeScraper("gd", error=RuntimeError("down")), feed="europe_tech")
+        s([])                       # 0 jobs: guard
+        s(ten[:2])                  # 9 -> 2 is a >50% drop: guard (job 2..9 untouched)
+        s(ten[:2])                  # 2 -> 2: counts again -> job 9: 2, jobs 2..8: 1
+    assert alert.call_args_list[0].args[:2] == ("europe_tech:gd", 3)
+    assert missed()["9"] == (2, True) and missed()["5"] == (1, True), missed()
+
+    capped = FakeScraper("gd", ten[:2])
+    capped.page_cap_hit = True
+    with notify:
+        se.run_scraper(session, capped, feed="europe_tech")  # page cap: guard
+    assert missed()["9"] == (2, True)
+    with notify:
+        s(ten[:2])                  # job 9 hits 3 -> inactive
+    assert missed()["9"] == (3, False) and missed()["1"] == (0, True)
+    with notify as m:
+        s(ten)                      # reappears: reactivated, not re-notified
+    assert missed()["9"] == (0, True) and m.call_count == 0
+    assert all(r.is_active for r in _rows(session, "munich").values()), "Europe runs never touch Munich rows"
 
 
 if __name__ == "__main__":

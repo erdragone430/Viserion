@@ -19,7 +19,11 @@ class JobPostingRow(Base):
     first_seen_at = Column(DateTime, server_default=func.now())
     # --- schema v1 (see db/migrate.py); all nullable/defaulted so pre-v1 rows stay valid
     last_seen_at = Column(DateTime)
-    notified_at = Column(DateTime)  # NULL = stored silently (seed run / feed without a chat / policy)
+    # delivery queue: pending -> sent (only once Telegram confirmed; notified_at = then).
+    # seeded = stored by a (auto-)seed run; suppressed = skip_if_notified_in / out of notify policy.
+    # No server default on purpose: every insert must decide its status explicitly.
+    notify_status = Column(Text, nullable=False)
+    notified_at = Column(DateTime)
     is_active = Column(Boolean, nullable=False, server_default=text("1"))
     missed_runs = Column(Integer, nullable=False, server_default=text("0"))  # consecutive successful runs it was absent from
     category = Column(Text)
@@ -47,6 +51,7 @@ class ScraperHealth(Base):
     feed = Column(Text)
     ats = Column(Text)
     seeded_at = Column(DateTime)  # first successful fetch; NULL = next run seeds silently (auto_seed feeds)
+    last_job_count = Column(Integer)  # postings kept on the last successful run (deactivation guard)
 
 
 class SentTelegramMessage(Base):
