@@ -1,0 +1,68 @@
+{
+ "_comment": "Europe Tech feed registry. Gitignored (bring-your-own-selectors). scripts/discover_ats.py fills ats/ids/status; set \"locked\": true on an entry to stop it touching that entry.",
+ "host_limits": {
+  "myworkdayjobs.com": [
+   1,
+   6.0
+  ]
+ },
+ "companies": [
+  {
+   "slug": "acme_trading",
+   "name": "Acme Trading",
+   "category": "quant_trading",
+   "tier": 1,
+   "munich": false,
+   "clearance": false,
+   "careers_url": "https://www.acme-trading.example/careers",
+   "ats": "greenhouse",
+   "ids": {
+    "board_token": "acmetrading"
+   },
+   "status": "verified",
+   "verified_at": "2026-12-03T00:00:00Z",
+   "notes": "greenhouse: 120 jobs",
+   "locked": false
+  },
+  {
+   "slug": "acme_bank",
+   "name": "Acme Bank",
+   "category": "bank",
+   "tier": 2,
+   "munich": false,
+   "clearance": false,
+   "careers_url": "https://careers.acme-bank.example/",
+   "extra_urls": [
+    "https://careers.acme-bank.example/students"
+   ],
+   "ats": "workday",
+   "ids": {
+    "host": "acme.wd3.myworkdayjobs.com",
+    "tenant": "acme",
+    "site": "External",
+    "applied_facets": {
+     "locationCountry": [
+      "<facet id>",
+      "<facet id>"
+     ]
+    },
+    "request_budget": 15
+   },
+   "status": "verified",
+   "verified_at": "2026-12-03T00:00:00Z",
+   "notes": "workday: 2000 jobs; 9 Europe country facets"
+  },
+  {
+   "slug": "acme_defence",
+   "name": "Acme Defence",
+   "category": "defense",
+   "tier": 2,
+   "munich": true,
+   "clearance": true,
+   "careers_url": "https://www.acme-defence.example/careers",
+   "ats": "avature",
+   "status": "custom_needed",
+   "notes": "avature detected (no generic adapter)"
+  }
+ ]
+}
