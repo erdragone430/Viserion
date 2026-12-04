@@ -106,3 +106,13 @@ GitHub when the loop was created: T01 handles both.
   404s (robots Disallow: /) -> stays custom_needed, T18 should re-check its careers site. The personio:personio/amazon
   slug guesses are Personio's test board / unrelated, correctly unused. Personio (the company) uses its own JSON API.
 - Fixture test/fixtures/personio/feed.xml + test in test_ats_adapters. Whole suite green.
+
+## 2026-12-04T17:03Z T09
+- scrapers/ats.py Workable: GET apply.workable.com/api/v1/widget/accounts/{account} (robots allows /), unpaginated, but
+  ONE ROW PER JOB x LOCATION (starling-bank 92 rows = 45 jobs of the paginated v3 API) -> merged by shortcode.
+  locations "City, CC" (city may be empty -> "FR"), remote = telecommuting, posted_at = published_on at 00:00 UTC.
+  Chose the widget over v3 POST /jobs (10 per page, nextPage token) to avoid pagination. discover_ats still probes v3.
+- Live: starling-bank 45 (41 GB, 4 US/AU dropped by geo), huggingface 9 (4 FR, 5 US). Unknown accounts answer 200 with
+  0 jobs (v3) or 404, so discovery's "fewer than 5 jobs" flag matters for Workable slug guesses.
+- Registry: no company is on Workable; discover_ats SUPPORTED now only lists teamtailor as pending.
+- Fixture test/fixtures/workable/widget.json + test in test_ats_adapters. Whole suite green.
