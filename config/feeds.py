@@ -4,8 +4,8 @@ Secrets (chat ids) stay in .env; this only names the env vars to read.
 Scraper lists live in scheduler_entrypoint.FEED_SCRAPERS (importing scrapers
 here would create an import cycle via scrapers.base -> config).
 
-# ponytail: only the keys something reads today. Filter/notify-policy keys
-# for europe_tech land with the phases that consume them.
+# ponytail: only the keys something reads today. A feed without "seniority_policy"
+# (munich) stores every posting its scrapers return, unclassified, exactly as before.
 """
 
 FEEDS = {
@@ -27,5 +27,16 @@ FEEDS = {
         "skip_if_notified_in": ["munich"],
         # is_active=false after this many consecutive *successful* runs without the posting
         "deactivate_after_missed_runs": 3,
+        # scrapers.classify seniority -> notify (store + notify) | store (store, notify_status
+        # "suppressed") | drop (not stored). Applied before dedup, the deactivation guard and
+        # scraper_health.last_job_count, which all see only the kept postings.
+        "seniority_policy": {
+            "intern": "notify", "working_student": "notify", "placement": "notify", "graduate": "notify",
+            "junior": "notify", "experienced": "drop", "unknown": "store",
+        },
+        # stored in job_postings.priority; 1 = top, higher = less important (default 1)
+        "priority": {"junior": 2},
+        # no Europe/UK country found in any location -> dropped, unless the adapter is region_prefiltered
+        "europe_only": True,
     },
 }

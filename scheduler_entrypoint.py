@@ -27,6 +27,7 @@ from notifier.telegram import (
     notify_scraper_health,
     send_to_feed,
 )
+from scrapers.classify import classify
 from scrapers.companies import (
     #airbus_ds,
     amazon,
@@ -49,6 +50,8 @@ from scrapers.companies import (
     siemens,
     uncountable,
 )
+
+from targets.europe_registry import load_scrapers
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -76,8 +79,8 @@ SCRAPERS = [s for s in [
     scalable_capital.SCRAPER,
 ] if s is not None]
 
-# ponytail: europe_tech adapters arrive in Phase 3; empty list = feed is a no-op.
-FEED_SCRAPERS = {"munich": SCRAPERS, "europe_tech": []}
+# europe_tech: verified registry entries (targets/europe_tech.json); missing registry = no-op feed
+FEED_SCRAPERS = {"munich": SCRAPERS, "europe_tech": load_scrapers()}
 assert FEED_SCRAPERS.keys() == FEEDS.keys()
 
 FAILURE_ALERT_THRESHOLD = 3
@@ -181,6 +184,30 @@ def deliver_pending(session, feed: str, company: str | None = None, report: RunR
     return sent
 
 
+def apply_policy(feed: str, scraper, postings) -> list[tuple]:
+    """(posting, extra columns, notify?) for every posting the feed stores.
+
+    Feeds without a seniority_policy (munich) keep everything, unclassified, as before. Otherwise
+    each posting is classified; "drop" seniorities and (europe_only) postings with no Europe/UK
+    country are discarded, unless the adapter scoped the region server-side.
+    """
+    cfg = FEEDS[feed]
+    policy = cfg.get("seniority_policy")
+    if not policy:
+        return [(p, {}, True) for p in postings]
+    entry = getattr(scraper, "entry", None)
+    prefiltered = getattr(scraper, "region_prefiltered", False)
+    kept = []
+    for p in postings:
+        cols = classify(p, entry)
+        action = policy[cols["seniority"]]
+        if action == "drop" or (cfg.get("europe_only") and not cols["country"] and not prefiltered):
+            continue
+        cols["priority"] = cfg.get("priority", {}).get(cols["seniority"], 1)
+        kept.append((p, cols, action == "notify"))
+    return kept
+
+
 def _deactivation_guard(health, scraper, kept: int) -> str | None:
     """Reason to NOT count this run toward missed_runs, or None. A suspicious run must not retire jobs."""
     if kept == 0:
@@ -237,7 +264,8 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
         if health.seeded_at is None:
             health.seeded_at = run_ts  # set even if 0 postings were kept: the marker is "fetched once"
 
-        for posting in postings:
+        kept = apply_policy(feed, scraper, postings)
+        for posting, cols, notify in kept:
             row_key = dict(feed=feed, company=posting.company, external_id=posting.external_id)
             exists_row = session.query(exists().where(*(getattr(JobPostingRow, k) == v for k, v in row_key.items()))).scalar()
             if exists_row:
@@ -246,6 +274,8 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
                 continue
             if silent:
                 status = "seeded"
+            elif not notify:
+                status = "suppressed"
             elif _notified_elsewhere(session, cfg["skip_if_notified_in"], posting):
                 status = "suppressed"
             else:
@@ -259,16 +289,15 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
                 posted_at=posting.posted_at,
                 last_seen_at=run_ts,
                 notify_status=status,
-                ats=posting.ats,
-                remote=posting.remote,
+                **{"ats": posting.ats, "remote": posting.remote, **cols},
             ).on_conflict_do_nothing(index_elements=["feed", "company", "external_id"]))  # same id twice in one listing
 
         # only reached on a successful fetch, so a failed run never deactivates anything
-        guard = _deactivation_guard(health, scraper, len(postings))
+        guard = _deactivation_guard(health, scraper, len(kept))
         # baseline moves even when the drop guard trips (a real drop only delays deactivation one run),
         # but never to 0: an empty run would otherwise disarm the drop check for the run after it
-        if postings:
-            health.last_job_count = len(postings)
+        if kept:
+            health.last_job_count = len(kept)
         if guard:
             logger.warning("%s: not counting this run toward deactivation: %s", key, guard)
         else:
@@ -282,7 +311,7 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
                 {"is_active": False}, synchronize_session=False)
 
         session.commit()  # rows are durable (pending) before any send is attempted
-        logger.info("%s: %d matching postings", key, len(postings))
+        logger.info("%s: %d matching postings (%d fetched)", key, len(kept), len(postings))
         deliver_pending(session, feed, scraper.company, report)
     except sqlalchemy.exc.OperationalError:
         logger.exception("DB error in %s, aborting scraper run", scraper.company)
@@ -314,8 +343,9 @@ def main() -> None:
             except Exception:
                 logger.exception("dry-run: %s/%s failed", feed, scraper.company)
                 continue
-            for p in postings:
-                print(f"{feed}\t{p.company}\t{p.external_id}\t{p.title}\t{p.location}\t{p.url}")
+            for p, cols, notify in apply_policy(feed, scraper, postings):
+                extra = f"\t{cols['seniority']}\t{cols['country']}\t{'notify' if notify else 'store'}" if cols else ""
+                print(f"{feed}\t{p.company}\t{p.external_id}\t{p.title}\t{p.location}\t{p.url}{extra}")
         return
 
     seed_mode = args.seed or os.environ.get("SEED_MODE", "false").lower() == "true"

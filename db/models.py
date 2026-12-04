@@ -37,6 +37,7 @@ class JobPostingRow(Base):
     city = Column(Text)
     remote = Column(Boolean)
     requires_clearance = Column(Boolean)
+    priority = Column(Integer)  # europe_tech notify priority (config/feeds.py "priority"), 1 = top
     ats = Column(Text)
 
     # dedup is per feed; company stays in the key because external_id is only unique within one source
