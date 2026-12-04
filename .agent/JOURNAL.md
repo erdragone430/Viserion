@@ -142,3 +142,15 @@ GitHub when the loop was created: T01 handles both.
   flagged incomplete (deactivation skipped), as before. Live check got 60 then 429 (my facet probes ran just before).
 - Registry (gitignored, backup .agent/tmp/europe_tech.before_T11.json): the 4 entries are verified + "locked": true so
   discovery leaves them alone. load_scrapers now builds 80. Fixture test/fixtures/ibm/page1.json; whole suite green.
+
+## 2026-12-04T23:05Z T12
+- SIG and Booking.com run iCIMS "Jibe" career sites: new ats.Icims (ids host) on GET {host}/api/jobs?page=N&limit=100
+  (robots Allow /, crawl-delay 5 -> http.HOST_LIMITS sig.com / booking.com 5 s). Locations = city|state + country name
+  for primary + additional_locations; url = meta_data.canonical_url. Live SIG 269 (39 IE, 14 GB), Booking 120 (NL 61, RO 12...).
+- Arm: careers.arm.com is Radancy TalentBrew over iCIMS; the classic *-arm.icims.com portals are robots "Disallow: /" and
+  TalentBrew disallows /search-jobs/. New ats.TalentBrew walks /location/{country}-jobs/{org}/{geonames}/2/{page}
+  (allowed, in the sitemap), 15 cards/page, merged by job id, no dates. Registry countries = the 7 Europe countries in
+  Arm's sitemap; a new country needs adding by hand. Live 161, region_prefiltered.
+- Decision: discover_ats SUPPORTED excludes "icims" (its signature only finds the blocked classic portal, no ids), so the
+  3 entries are verified + locked by hand. classify: "Experienced Hire" now = experienced (SIG suffix; was unknown).
+- Registry backup .agent/tmp/europe_tech.before_T12.json. Whole suite green; europe dry run --company booking_com OK.
