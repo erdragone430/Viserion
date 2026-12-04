@@ -342,8 +342,17 @@ def probe(ats: str, ids: dict) -> tuple[int | None, str | None, dict]:
     raise ValueError(f"no probe for {ats}")
 
 
+def is_country(text: str | None) -> bool:
+    return bool(text) and bool(europe_country(text)) and "," not in text and len(text.split()) <= 3
+
+
 def europe_facets(facets: list) -> tuple[str, list[str]] | None:
-    """The facet whose values name the most European countries -> (facetParameter, [ids])."""
+    """The facet whose values name the most European countries -> (facetParameter, [ids]).
+
+    A value counts only when its descriptor is just the country ("Germany"), not an office address
+    that happens to name one ("9 Allee Scheffer, Luxembourg"): capturing a few offices of a
+    location facet would silently restrict the feed to them (barclays, T07: Luxembourg only).
+    """
     best = None
 
     def walk(items):
@@ -352,7 +361,7 @@ def europe_facets(facets: list) -> tuple[str, list[str]] | None:
             if not isinstance(f, dict):
                 continue
             values = f.get("values") or []
-            ids = [v["id"] for v in values if isinstance(v, dict) and v.get("id") and europe_country(v.get("descriptor"))]
+            ids = [v["id"] for v in values if isinstance(v, dict) and v.get("id") and is_country(v.get("descriptor"))]
             if ids and f.get("facetParameter") and (best is None or len(ids) > len(best[1])):
                 best = (f["facetParameter"], ids)
             walk([v for v in values if isinstance(v, dict) and v.get("values")])

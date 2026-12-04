@@ -93,6 +93,8 @@ class Greenhouse(AtsAdapter):
     EU-hosted boards (absolute_url on job-boards.eu.greenhouse.io, e.g. IMC) are served by this same
     API host; boards-api.eu.greenhouse.io does not resolve. content=true (descriptions) is skipped:
     multi-MB for big boards and only the years-of-experience check would use it.
+    Some boards put a work mode in location.name ("Hybrid", "Distributed": cloudflare) and the city
+    in a custom metadata field ("Job Posting Location": ["London, UK"]); those values come first.
     """
     ats = "greenhouse"
 
@@ -103,10 +105,19 @@ class Greenhouse(AtsAdapter):
         return [self._posting(
             external_id=str(j["id"]),
             title=j.get("title", "").strip(),
-            locations=re.split(r";|\s\|\s", (j.get("location") or {}).get("name") or ""),
+            locations=_greenhouse_meta_locations(j) + re.split(r";|\s\|\s", (j.get("location") or {}).get("name") or ""),
             url=j.get("absolute_url"),
             posted_at=_iso(j.get("first_published")),
         ) for j in raw]
+
+
+def _greenhouse_meta_locations(job: dict) -> list[str]:
+    out = []
+    for m in job.get("metadata") or []:
+        if "location" in (m.get("name") or "").lower():
+            v = m.get("value")
+            out += [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)]
+    return out
 
 
 class Lever(AtsAdapter):
@@ -232,7 +243,9 @@ EARLY_CAREER_QUERIES = ("intern", "internship", "graduate", "student", "werkstud
 
 class Workday(AtsAdapter):
     """ids: host, tenant, site, applied_facets (optional), search_texts (optional, default
-    EARLY_CAREER_QUERIES; [""] = whole listing for small tenants), request_budget (default 15).
+    EARLY_CAREER_QUERIES; [""] = whole listing for small tenants), request_budget (default 15),
+    region_prefiltered (default: true iff applied_facets; false for non-location facets such as
+    barclays' workerSubType Intern/Graduate/Apprentice, so the Europe filter still applies).
 
     One request per page per search term, results deduped by externalPath across terms; hitting
     request_budget stops and marks the run incomplete (deactivation guard skips it).
@@ -254,7 +267,7 @@ class Workday(AtsAdapter):
 
     @property
     def region_prefiltered(self) -> bool:  # facets given = server already scoped the region
-        return bool(self.ids.get("applied_facets"))
+        return bool(self.ids.get("region_prefiltered", bool(self.ids.get("applied_facets"))))
 
     def fetch_raw(self) -> Any:
         url = f"https://{self.ids['host']}/wday/cxs/{self.ids['tenant']}/{self.ids['site']}/jobs"

@@ -107,7 +107,8 @@ Background for all tasks: README.md, the status note at the end of this file,
   - D2 default (see DECISIONS.md): README gets the final flock cron line(s) and an
     equivalent systemd timer as an alternative. Do not touch any server.
 
-- [ ] T07 Live dry run of both feeds (local, no Telegram)
+- [x] T07 Live dry run of both feeds (local, no Telegram)
+  - done: SHA munich identical main 639 / branch 639 (MAN 500 on both); europe 76 scrapers, 0 crashes; fixed greenhouse metadata locations (cloudflare) + barclays facet
   - Using a throwaway local DB (never data/jobs.db of production), run
     `python scheduler_entrypoint.py --dry-run` for munich and europe_tech.
   - Munich identity check: run the munich dry run on `main` (git worktree) and on this

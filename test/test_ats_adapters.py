@@ -57,6 +57,11 @@ def demo() -> None:
     assert len(ps) == 3 and all(p.ats == "greenhouse" and p.external_id.isdigit() for p in ps)
     assert calls[0][1] == "https://boards-api.greenhouse.io/v1/boards/acme/jobs"
     assert ps[0].locations and "Amsterdam" in ps[0].locations[0] and ps[0].posted_at.tzinfo
+    # work mode in location.name, city in metadata (cloudflare-shaped)
+    p, = ats.Greenhouse("acme", board_token="acme").parse([{"id": 1, "title": "Intern", "location": {"name": "Hybrid"},
+        "metadata": [{"name": "Cost Center", "value": "5150"}, {"name": "Job Posting Location", "value": ["London, UK"]},
+                     {"name": "Office location", "value": None}]}])
+    assert p.locations == ["London, UK", "Hybrid"], p.locations
 
     ps, calls = run(ats.Lever("acme", site="acme", region="eu"), load("lever/page1.json"), load("lever/page2.json"), page_size=2)
     assert len(ps) == 3 and calls[0][1].startswith("https://api.eu.lever.co/") and [c[2]["skip"] for c in calls] == [0, 2]
@@ -76,6 +81,7 @@ def demo() -> None:
     ps, calls = run(wd, load("workday/page1.json"), load("workday/page2.json"), page_size=2)
     assert len(ps) == 3 and [c[2]["offset"] for c in calls] == [0, 2] and calls[0][2]["appliedFacets"] == {"locationCountry": ["x"]}
     assert wd.region_prefiltered and ps[0].external_id.startswith("JR") and ps[0].url.startswith("https://acme.wd3.myworkdayjobs.com/en-US/External/job/")
+    assert not ats.Workday("acme", host="h", tenant="t", site="s", applied_facets={"workerSubType": ["i"]}, region_prefiltered=False).region_prefiltered
     assert ats.Workday._posted("Posted Today") and ats.Workday._posted("Posted 30+ Days Ago") is None
     assert (ats.Workday._posted("Posted Today") - ats.Workday._posted("Posted 3 Days Ago")).days == 3
 

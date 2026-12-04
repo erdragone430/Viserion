@@ -386,7 +386,9 @@ def main() -> None:
             except Exception:
                 logger.exception("dry-run: %s/%s failed", feed, scraper.company)
                 continue
-            for p, cols, notify in apply_policy(feed, scraper, postings):
+            kept = apply_policy(feed, scraper, postings)
+            logger.info("dry-run: %s/%s fetched %d, kept %d", feed, scraper.company, len(postings), len(kept))
+            for p, cols, notify in kept:
                 extra = f"\t{cols['seniority']}\t{cols['country']}\t{'notify' if notify else 'store'}" if cols else ""
                 print(f"{feed}\t{p.company}\t{p.external_id}\t{p.title}\t{p.location}\t{p.url}{extra}")
         return

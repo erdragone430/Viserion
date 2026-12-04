@@ -136,6 +136,8 @@ def demo() -> None:
         {"descriptor": "Germany", "id": "de"}, {"descriptor": "United States of America", "id": "us"},
         {"descriptor": "United Kingdom", "id": "gb"}]}]}, {"facetParameter": "jobFamily", "values": [{"descriptor": "Engineering", "id": "e"}]}])
     assert f == ("locationCountry", ["de", "gb"]), f
+    assert europe_facets([{"facetParameter": "locations", "values": [{"descriptor": "9 Allee Scheffer, Luxembourg", "id": "lu"},
+        {"descriptor": "Knutsford, Radbroke Hall", "id": "k"}]}]) is None, "office addresses are not country facets"
     discovery_fixes()
     print("ok")
 

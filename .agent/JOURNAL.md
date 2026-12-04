@@ -75,3 +75,21 @@ GitHub when the loop was created: T01 handles both.
 - test_europe_feed.schedule() (gate, --force, slack, --company, stats, pruning). Whole suite green.
 - Guard hook note: it rejects a whole Bash command whose text contains the prod path, the Telegram API host or the
   publish command with flags; use the Edit tool for such text and publish in a separate plain command.
+
+## 2026-12-04T21:40Z T07
+- Munich identity: main (worktree /tmp/viserion_main, harness over its SCRAPERS) vs branch `--dry-run --feed munich`:
+  639 = 639 (company, external_id), diff empty. MAN returned HTTP 500 on both trees (site-side), continental 0 on both.
+- europe_tech dry run: 76 scrapers, no crashes, 2584 postings kept (375 notify / 2209 store, mostly unknown seniority).
+  0 kept: jetbrains (3 jobs, all senior), miro (13, none in Europe) = genuine; cloudflare + barclays were bugs, fixed:
+  * Greenhouse: cloudflare's location.name is "Hybrid"; the city is in metadata "Job Posting Location". Metadata fields
+    named *location* now come first in locations (test added). Cloudflare now gets PT/FR/GB/DE etc.
+  * discover_ats.europe_facets had captured one office ("9 Allee Scheffer, Luxembourg") of barclays' office-level
+    locations facet. Now only bare country descriptors count (is_country, test added).
+  * Workday ids gain optional region_prefiltered (default = bool(applied_facets)). Local registry (gitignored, backup
+    .agent/tmp/europe_tech.json.bak-T07) barclays: workerSubType Apprentice/Graduate/Intern facet, search_texts [""],
+    region_prefiltered false -> 61 fetched / 17 kept, all early-career UK/DE/IT. T18 rediscovery must keep this.
+- dry-run now logs "fetched N, kept M" per scraper to stderr (stdout format unchanged).
+- Known for T11/T18: airbus_ds, mbda, leonardo hit the 15-request Workday budget every run (fuzzy keywords) -> always
+  "incomplete"; eightfold citi/lockheed_martin_uk and oracle jpmorgan_chase hit the 100-page cap.
+- Don't wait with a pgrep -f loop on the command text: it matches its own shell and never ends. The guard also
+  matches publish-with-flags text inside heredocs, so write journal text with the Edit tool.
