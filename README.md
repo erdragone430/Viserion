@@ -11,9 +11,10 @@ health.
 
 ## Companies tracked
 
-Amazon, Microsoft, Infineon, MAN, Isar Aerospace, Celonis, Personio, Siemens,
+Munich feed: Amazon, Microsoft, Infineon, MAN, Isar Aerospace, Celonis, Personio, Siemens,
 Rohde & Schwarz, FlixBus, SAP, Google, Apple, Meta, Airbus DS, Continental,
 IBM, MongoDB, Uncountable, Scalable Capital — see `scrapers/companies/`.
+Europe Tech feed: ~156 companies from a registry, see [Europe Tech feed](#europe-tech-feed).
 
 ## Setup
 
@@ -89,13 +90,95 @@ trip 429s for both.
 
 Run it on a schedule (cron, systemd timer, etc.) for continuous polling.
 
+## Europe Tech feed
+
+A second feed, `europe_tech`, watches ~156 tech, quant, bank and defence
+companies across Europe/UK for early-career roles. It runs after Munich and
+shares the DB, health table and queue, but has its own chat
+(`TELEGRAM_CHAT_ID_EUROPE`), policy and scrapers. Final coverage and open
+issues: [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md).
+
+### Setup
+
+```bash
+cp targets/europe_tech.example.json targets/europe_tech.json   # gitignored; fill in or run discovery
+python3 scripts/discover_ats.py                                 # finds each company's ATS + ids
+python3 scheduler_entrypoint.py --feed europe_tech --dry-run    # fetch + classify + print, no DB / Telegram
+```
+
+Set `TELEGRAM_CHAT_ID_EUROPE` (and optionally `TELEGRAM_THREAD_ID_EUROPE`) in
+`.env`. `EUROPE_REGISTRY_PATH` overrides the registry location. A missing
+registry makes the feed a no-op.
+
+### Registry format (`targets/europe_tech.json`)
+
+```json
+{
+  "host_limits": {"myworkdayjobs.com": [1, 6.0]},
+  "companies": [
+    {"slug": "acme_trading", "name": "Acme Trading", "category": "quant_trading", "tier": 1,
+     "munich": false, "clearance": false, "careers_url": "https://…/careers",
+     "ats": "greenhouse", "ids": {"board_token": "acmetrading"},
+     "status": "verified", "verified_at": "…", "notes": "…", "locked": true}
+  ]
+}
+```
+
+- `host_limits`: per-host gate for `scrapers/http.py` (`[concurrency, seconds between requests]`).
+- `ats` + `ids`: the adapter in `scrapers/ats.py` (`ADAPTERS`) and its constructor
+  arguments (Workday: `host/tenant/site`, `applied_facets` for Europe countries,
+  `request_budget`). See `targets/europe_tech.example.json` for more shapes.
+- `status`: only `verified` entries with a known `ats` become scrapers
+  (`targets/europe_registry.py`); `unverified`, `custom_needed`, `failed`,
+  `covered` are skipped and logged.
+- `category` / `tier` / `clearance` go into the classified posting.
+- `locked: true` stops discovery from rewriting the entry (set it on anything fixed by hand).
+
+### Discovery workflow
+
+`scripts/discover_ats.py` fetches each company's careers pages (robots.txt
+respected, Chromium fallback with a hard timeout), detects the ATS, probes its
+public API once and writes `ats/ids/status/notes` back to the registry, plus a
+report to `scripts/out/ats_report.md` (committed copy: `docs/ats_report.md`).
+
+```bash
+python3 scripts/discover_ats.py --only stripe revolut   # (re)discover some slugs
+python3 scripts/discover_ats.py --skip-verified --no-browser
+```
+
+Workday rate-limits per client IP across all tenants: probes are spaced 6 s,
+one per tenant, and a 429 leaves the company `unverified` instead of retrying.
+Back up the registry before a full re-run; review the diff and lock good entries.
+
+### Notify policy
+
+Every posting is classified (`scrapers/classify.py`: seniority, role family,
+country/city via `scrapers/geo.py`, remote, clearance) and filtered by
+`FEEDS["europe_tech"]` in `config/feeds.py`:
+
+| Seniority | Result |
+|---|---|
+| intern, working_student, placement, graduate | stored + notified |
+| junior | stored + notified, `priority=2` (tagged lower priority) |
+| unknown | stored, `notify_status='suppressed'` |
+| experienced | not stored |
+
+Postings with no Europe/UK location are dropped unless the adapter's request is
+already region-filtered. Jobs already announced in the Munich chat are stored but
+not re-sent. A company's first successful fetch is stored silently (auto-seed).
+More than 15 new jobs in one run go out as one grouped digest. The feed runs at
+most every 3 hours (`min_interval_hours`).
+
 ## Dashboard
 
 ```bash
 docker compose up -d --build dashboard   # depends on the db service, see below
 ```
 
-Streamlit UI at `http://localhost:8501`.
+Streamlit UI at `http://localhost:8501`. A "Feed" switch picks `munich` (default,
+unchanged view) or `europe_tech` (extra seniority / country / category / tier
+filters); the "Scraper health" section shows each feed's scrapers incl.
+`seeded_at` and whether the last run was incomplete.
 
 ## Database
 
@@ -111,6 +194,10 @@ Schema v1 (feeds) rebuilds `job_postings` so dedup is per feed —
 `<db>.bak-<UTC timestamp>`; if the backup fails, the run aborts with the DB
 untouched (and a SYSTEM health alert). The step runs in one transaction, so a
 failure mid-way rolls back completely. Later runs are no-ops.
+
+Schema v2 adds the nullable `scraper_health.last_incomplete` (why the last run
+didn't count for deactivation; NULL = counted). Same backup + transaction; a
+v0 DB goes through v1 then v2 in one start.
 
 ### Notification queue
 
@@ -167,7 +254,7 @@ notification. Scraper-health failure alerts are never suppressed.
 ## Deploy & rollback
 
 The first scheduler run after deploying the feeds branch migrates the DB to
-schema v1 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
+schema v2 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
 newest backups are kept).
 
 **The migration is one-way for older code**: pre-feeds code (`main` before
@@ -185,6 +272,11 @@ rm -f data/jobs.db-wal data/jobs.db-shm          # stale WAL files belong to the
 
 Postings collected between the migration and the rollback are only in the
 `v1-aside` copy.
+
+Rolling back only the Europe feed is simpler: unset `TELEGRAM_CHAT_ID_EUROPE`
+(store only) or move `targets/europe_tech.json` away (feed becomes a no-op).
+Munich is unaffected either way. Older feeds code (schema v1) runs fine on a v2
+DB; it just doesn't write `last_incomplete`.
 
 ### Scheduling
 
@@ -242,7 +334,7 @@ Two GitHub Actions workflows:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **Test** (`.github/workflows/test.yml`) | Push to `main` | Runs the test suite — `test_clear_chat`, `test_seed_mode`, `test_feeds`, `test_migration`, `test_notifier` (all in-memory SQLite, no external service needed) |
+| **Test** (`.github/workflows/test.yml`) | Push to `main` | Runs every `test/test_*.py` (temp/in-memory SQLite, fixtures, mocked Telegram; no network) |
 | **Deploy** (`.github/workflows/deploy.yml`) | Manual (`workflow_dispatch`) | SSHes into the production server, pulls the latest code, and runs `deploy/deploy.sh` to rebuild the dashboard container |
 
 Testing is automatic on every push. Deployment is manual — use the
