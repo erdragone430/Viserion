@@ -19,7 +19,8 @@ Background for all tasks: README.md, the status note at the end of this file,
 
 ## Stage A: sync and the Phase 4 checkpoint
 
-- [ ] T01 Integrate any work that exists outside this branch
+- [x] T01 Integrate any work that exists outside this branch
+  - done: ba9ce4b merged local feature/europe-phase5 (geo.locate); browser hard timeout added; all 8 discovery fixes tested
   - `git fetch origin`. If `origin/feature/europe-phase5` exists, merge it into
     feature/europe-feed (resolve conflicts, keep all tests green), then delete
     nothing; just note the merge.
