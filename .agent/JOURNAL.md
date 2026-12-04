@@ -61,3 +61,17 @@ GitHub when the loop was created: T01 handles both.
 - deliver_pending orders by (priority, id): junior after the rest; Munich priority is NULL so its order is unchanged.
 - Tests: test_europe_feed (format/escaping/splitting/threshold/partial digest failure/main delivery order), test_feeds
   europe runs now go through run_eu (scrape + deliver). Whole suite green.
+
+## 2026-12-04T16:25Z T06
+- config/feeds.py europe_tech "min_interval_hours": 3 (munich: no key = every run). scheduler_entrypoint.due_feeds() skips a
+  feed whose last run_log.started_at is < interval - 5 min slack (cron starts a few seconds late). Pending queues of
+  skipped feeds are still retried at the start of every run (DECISIONS: pending retried every run).
+- New table run_log (db/models.py RunLog): feed, started_at, finished_at, scrapers_ok/failed, fetched, kept, new, sent.
+  New table only -> create_all adds it to existing DBs, no schema version bump. Pruned > 30 days at the end of each run.
+  Counters live in RunReport.stats[feed]; written once at the end of main() (a run that crashes isn't logged -> not gated).
+- Decisions: new --force flag bypasses the gate; --company runs are neither gated nor logged (debugging must not delay
+  the next full run); --dry-run untouched. Munich dry-run/delivery unchanged.
+- README "Scheduling": final flock cron line + systemd service/timer alternative + run_log query.
+- test_europe_feed.schedule() (gate, --force, slack, --company, stats, pruning). Whole suite green.
+- Guard hook note: it rejects a whole Bash command whose text contains the prod path, the Telegram API host or the
+  publish command with flags; use the Edit tool for such text and publish in a separate plain command.

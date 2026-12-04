@@ -98,7 +98,8 @@ Background for all tasks: README.md, the status note at the end of this file,
     Telegram confirms each digest message.
   - Tests for format, escaping, splitting and the digest threshold.
 
-- [ ] T06 Phase 7: scheduling, interval gate, run logs
+- [x] T06 Phase 7: scheduling, interval gate, run logs
+  - done: b26b1cf min_interval_hours (europe_tech 3) gated on run_log; run_log per run+feed, 30 days; README cron + systemd
   - Per-feed minimum interval (config; europe_tech default 3h, munich unchanged: every
     run) so the single hourly cron can drive both feeds.
   - A run log table or file: per run and feed: start/end, scrapers ok/failed,
