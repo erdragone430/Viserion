@@ -33,7 +33,7 @@ Background for all tasks: README.md, the status note at the end of this file,
     skipped; boards with fewer than 5 jobs are flagged.
 
 - [x] T02 Full discovery run and ATS report
-  - done: SHA 77 verified / 4 unverified / 70 custom_needed / 5 failed; tier 1+2 55/104 (52%); docs/ats_report.md
+  - done: 60a0c6d 77 verified / 4 unverified / 70 custom_needed / 5 failed; tier 1+2 55/104 (52%); docs/ats_report.md
   - Run scripts/discover_ats.py over all companies in targets/europe_tech.json
     (create it from the example if missing ONLY if a full company list exists
     somewhere in the repo or targets/; otherwise mark blocked: the 157-company list
