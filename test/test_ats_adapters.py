@@ -131,7 +131,24 @@ def demo() -> None:
     ps, _ = run(ats.Recruitee("acme", subdomain="acme"), load("recruitee/offers.json"))
     assert len(ps) == 1 and ps[0].locations == ["Amsterdam, NL"] and ps[0].posted_at.year == 2026
 
-    assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold", "recruitee"}
+    # Personio XML: city-only offices get the registry country; ones naming a country don't
+    xml = Resp()
+    xml.content = (FIX / "personio/feed.xml").read_bytes()
+    ps, calls = run(ats.Personio("acme", subdomain="acme", tld="com", country="Germany"), xml)
+    assert calls == [("GET", "https://acme.jobs.personio.com/xml", {"language": "en"})], calls
+    assert [p.locations for p in ps] == [["Hamburg, Germany", "Berlin, Germany"], ["Remote, Germany"], ["Paris, France"]]
+    assert [p.remote for p in ps] == [None, True, None]
+    assert ps[0].url == "https://acme.jobs.personio.com/job/1000001" and ps[0].department == "Logistik"
+    assert ps[0].posted_at.isoformat() == "2026-11-23T13:38:05+00:00" and ps[0].description is None
+    assert ps[1].title == "Working Student Data Engineering & Analytics (m/f/d)"
+    assert ps[1].description == "During this internship you'll build pipelines .", ps[1].description
+    from scrapers.classify import classify
+    assert [classify(p)["country"] for p in ps] == ["DE", "DE", "FR"]
+    p = ats.Personio("acme", subdomain="acme").parse(xml.content)[0]  # no country given: offices as listed, .de
+    assert p.locations == ["Hamburg", "Berlin"] and p.url.startswith("https://acme.jobs.personio.de/job/")
+
+    assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
+                                 "recruitee", "personio"}
     print("ok")
 
 

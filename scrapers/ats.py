@@ -19,12 +19,15 @@ Live verification (2026-12-03) is recorded per class.
 """
 from __future__ import annotations
 
+import html
 import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from xml.etree import ElementTree
 
 from .base import BaseScraper, JobPosting
+from .geo import europe_country
 from .http import session
 
 logger = logging.getLogger(__name__)
@@ -462,6 +465,48 @@ class Recruitee(AtsAdapter):
         ) for j in raw]
 
 
+class Personio(AtsAdapter):
+    """ids: subdomain, tld ("de" default, or "com"), optional country (name or ISO-2).
+
+    Verified 2026-12-04: GET {subdomain}.jobs.personio.{tld}/xml?language=en (robots.txt Allow: /;
+    1komma5grad: 354 positions, ~550 KB) - one unpaginated <workzag-jobs> document of <position>
+    {id, office, additionalOffices/office, department, name, employmentType (intern/working_student/
+    trainee/permanent), seniority, createdAt, jobDescriptions}. A board that no longer exists answers
+    404 (and robots.txt Disallow: /). Offices are bare city names ("Göttingen", "Remote") with no
+    country, so `country` - from the registry, when every office of the board is in one country - is
+    appended to offices that don't already name one.
+    """
+    ats = "personio"
+
+    def fetch_raw(self) -> Any:
+        resp = session().get(f"https://{self.ids['subdomain']}.jobs.personio.{self.ids.get('tld', 'de')}/xml",
+                             params={"language": "en"})
+        resp.raise_for_status()
+        return resp.content
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        base = f"https://{self.ids['subdomain']}.jobs.personio.{self.ids.get('tld', 'de')}"
+        country = self.ids.get("country")
+        out = []
+        for p in ElementTree.fromstring(raw).iter("position"):
+            offices = [o.text or "" for o in p.iter("office")]  # office + additionalOffices/office
+            if country:
+                offices = [o if europe_country(o) else f"{o.strip()}, {country}" for o in offices if o.strip()]
+            text = " ".join(v.text or "" for v in p.iter("value")) or p.findtext("jobDescriptionCombined") or ""
+            text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text))).strip()
+            out.append(self._posting(
+                external_id=p.findtext("id").strip(),
+                title=(p.findtext("name") or "").strip(),
+                locations=offices,
+                url=f"{base}/job/{p.findtext('id').strip()}",
+                department=(p.findtext("department") or "").strip() or None,
+                posted_at=_iso(p.findtext("createdAt")),
+                remote=True if any(o.lower().startswith("remote") for o in offices) else None,
+                description=text[:2000] or None,
+            ))
+        return out
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
-    Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee,
+    Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio,
 )}

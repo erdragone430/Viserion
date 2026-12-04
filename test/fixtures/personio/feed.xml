@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<workzag-jobs>
+
+<position>
+    <id>1000001</id>
+    <subcompany>Acme GmbH</subcompany>
+    <office>Hamburg</office>
+    <additionalOffices>
+        <office>Berlin</office>
+    </additionalOffices>
+    <department>Logistik</department>
+    <recruitingCategory>Operations</recruitingCategory>
+    <name>(Junior) Operations Manager Supply Chain (m/w/d)</name>
+    <employmentType>permanent</employmentType>
+    <seniority>experienced</seniority>
+    <schedule>full-time</schedule>
+    <yearsOfExperience>1-2</yearsOfExperience>
+    <occupation>supply_chain_management</occupation>
+    <occupationCategory>supply_chain</occupationCategory>
+    <createdAt>2026-11-23T13:38:05+00:00</createdAt>
+    <applyUrl>https://acme.jobs.personio.de/job/1000001?display=en#apply</applyUrl>
+</position>
+
+<position>
+    <id>1000002</id>
+    <subcompany>Acme GmbH</subcompany>
+    <office>Remote</office>
+    <department>Product and Tech</department>
+    <name>Working Student Data Engineering &amp; Analytics (m/f/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Your role</name>
+            <value>
+                <![CDATA[<p>During this&nbsp;internship you&#039;ll build <strong>pipelines</strong>.</p>]]>
+            </value>
+        </jobDescription>
+    </jobDescriptions>
+    <employmentType>working_student</employmentType>
+    <seniority>student</seniority>
+    <schedule>part-time</schedule>
+    <createdAt>2026-12-04T12:23:26+00:00</createdAt>
+</position>
+
+<position>
+    <id>1000003</id>
+    <office>Paris, France</office>
+    <name>Internship Product Management (m/f/d)</name>
+    <employmentType>intern</employmentType>
+    <createdAt>2026-12-01T09:00:00+01:00</createdAt>
+</position>
+
+</workzag-jobs>
