@@ -237,3 +237,12 @@ GitHub when the loop was created: T01 handles both.
 - New test/test_dashboard.py (streamlit AppTest headless on a temp DB), registered in CI; test_migration covers v1->v2;
   test_europe_feed checks last_incomplete. Whole suite green (run with .venv/bin/python; system python lacks deps).
 - Owner deploy note for T21: first start after deploy migrates prod DB v1->v2 (backup written first).
+
+## 2026-12-04T20:16Z T20
+- Audit: all 11 test/test_*.py are in .github/workflows/test.yml; requirements.txt covers every test import (streamlit, pandas).
+- Coverage gap found: scrapers/geo.locate / europe_country (the Europe filter for non-prefiltered adapters) was only hit
+  indirectly via classify. Added a 19-row LOCATIONS table + europe_country asserts to test/test_classify.py (no new file).
+  Pinned: ISO-code suffix, city-only, "Cambridge, MA" refused, "North Wales, United States" refused, remote/multi rows.
+  Not pinned: "Wilmington, DE" -> DE (known ponytail ceiling in geo.locate docstring).
+- Everything else already had tests (format_europe_job, flood digest, run_log/min interval, migration v2, dashboard).
+  Munich-only legacy scrapers/targets.loader left alone (D1 / Munich unchanged). Whole suite green (.venv/bin/python).
