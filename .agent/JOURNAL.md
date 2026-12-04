@@ -93,3 +93,16 @@ GitHub when the loop was created: T01 handles both.
   "incomplete"; eightfold citi/lockheed_martin_uk and oracle jpmorgan_chase hit the 100-page cap.
 - Don't wait with a pgrep -f loop on the command text: it matches its own shell and never ends. The guard also
   matches publish-with-flags text inside heredocs, so write journal text with the Edit tool.
+
+## 2026-12-04T17:00Z T08
+- scrapers/ats.py Personio: GET {subdomain}.jobs.personio.{tld}/xml?language=en (stdlib ElementTree), one unpaginated
+  document; office + additionalOffices, department, createdAt, description = stripped jobDescriptions (2000 chars),
+  remote when an office starts with "Remote". Offices are bare cities with no country -> optional ids "country"
+  (registry) is appended to offices that don't name one ("Göttingen, Germany"); without it city-only offices outside
+  geo.CITIES get dropped by the Europe filter. Registered in ADAPTERS; discover_ats SUPPORTED no longer lists it as pending.
+- Live: 1komma5grad (real company, not in the registry, robots Allow: /) 354 postings, all DE with country=Germany;
+  title classifier agrees with Personio's employmentType (intern/working_student/trainee), so those fields are unused.
+- Registry: no company is on Personio. Agile Robots' careers page links agile-robots-se.jobs.personio.de, which now
+  404s (robots Disallow: /) -> stays custom_needed, T18 should re-check its careers site. The personio:personio/amazon
+  slug guesses are Personio's test board / unrelated, correctly unused. Personio (the company) uses its own JSON API.
+- Fixture test/fixtures/personio/feed.xml + test in test_ats_adapters. Whole suite green.

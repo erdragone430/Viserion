@@ -124,7 +124,8 @@ terms where the platform supports search, verified live against at least one rea
 company, anonymized fixtures + tests in test/test_ats_adapters.py, registry entries
 updated (status verified) for the companies it covers. Respect robots.txt.
 
-- [ ] T08 Personio XML adapter
+- [x] T08 Personio XML adapter
+  - done: 1a4cf68 ats.Personio (ids subdomain/tld/country); live 1komma5grad 354 postings; no registry company is on Personio today (Agile Robots board 404)
 - [ ] T09 Workable adapter
 - [ ] T10 Teamtailor adapter (an RSS endpoint was found on KNDS UK)
 - [ ] T11 Europe Workday adapters for Airbus, Microsoft, SAP, IBM (D1: fresh Europe
