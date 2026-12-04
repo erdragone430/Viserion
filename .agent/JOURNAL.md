@@ -212,3 +212,16 @@ GitHub when the loop was created: T01 handles both.
   scrape against that; listed as an owner decision (also for FINAL_REPORT.md known gaps / open risks).
 - If unblocked: /jobsearch/sitemap.xml is the cheapest source (no browser); otherwise the graphql all_jobs capture the Munich
   scraper uses (data.job_search_with_featured_jobs_v2.all_jobs). Registry meta stays custom_needed.
+
+## 2026-12-04T21:15Z T18
+- Re-ran discover_ats.py --only for the 7 unverified/failed (Google skipped: robots disallows its results page). Backup
+  .agent/tmp/europe_tech.before_T18.json, log .agent/tmp/discover_T18.log.
+- Salesforce: workday 1544 jobs + Europe facets; careers.salesforce.com 403s scripts, tenant name = company -> verified.
+- BlackRock: careers.blackrock.com is Radancy TalentBrew (sitemap 257 /job/ pages), its job pages apply on blackrock.wd1
+  BlackRock_Professional (247) -> verified. The re-run dropped its Europe facets; restored the T02 ones by hand.
+- State Street: one spaced probe returned 933 (tenant seen on careers.statestreet.com) -> verified, but no Europe facets
+  (the facet request hit 429; stopped probing Workday). Adapter works without facets (keywords + geo filter); re-capture later.
+- All three locked. Still failed: Qube RT, Da Vinci (connection errors), BNP (403), BMW (timeout), Google (robots).
+- docs/ats_report.md regenerated from the registry: 94 verified / 57 custom_needed / 5 failed; tier 1+2 68/104 = 65% (< 75%
+  target, reported). Registry loads 94 scrapers. No live dry run of the 3 new Workday entries (Workday was 429ing); T22 covers it.
+  Whole suite green.
