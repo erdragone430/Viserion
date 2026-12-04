@@ -133,7 +133,7 @@ updated (status verified) for the companies it covers. Respect robots.txt.
 - [x] T11 Europe Workday adapters for Airbus, Microsoft, SAP, IBM (D1: fresh Europe
   entries on the new client; do NOT modify the disabled Munich scrapers). Microsoft/IBM
   may not be Workday: use whatever their careers site really uses (Eightfold, custom API).
-  - done: see JOURNAL T11. New ats.IbmCareers (ibm 268); SAP = SmartRecruiters SAPITBusinessSysteme (1352); Microsoft eightfold per Europe country (229); Airbus workerSubType facets. Registry loads 80
+  - done: 217d25b New ats.IbmCareers (ibm 268); SAP = SmartRecruiters SAPITBusinessSysteme (1352); Microsoft eightfold per Europe country (229); Airbus workerSubType facets. Registry loads 80
 - [ ] T12 iCIMS adapter (SIG, Arm, Booking.com)
 - [ ] T13 Avature adapter (Goldman Sachs, Bank of America); per-company config is fine
 - [ ] T14 SuccessFactors adapter (Deutsche Börse, Hensoldt)
