@@ -170,8 +170,21 @@ def demo() -> None:
     assert ps[1].description is None and ps[0].url.endswith("/jobs/1000001-graduate-software-engineer")
     assert [classify(p)["country"] for p in ps] == ["GB, SE", "DE", None], [classify(p)["country"] for p in ps]
 
+    # IBM careers search: country terms filter, explicit _source, "Multiple Cities" falls back to the country
+    ibm = ats.IbmCareers("ibm", countries=["Germany", "United Kingdom", "France"])
+    ps, calls = run(ibm, load("ibm/page1.json"))
+    method, url, body = calls[0]
+    assert (method, url, len(calls)) == ("POST", "https://www-api.ibm.com/search/api/v2", 1), calls
+    assert body["post_filter"] == {"terms": {"field_keyword_05": ["Germany", "United Kingdom", "France"]}}
+    assert body["_source"] and (body["from"], body["size"]) == (0, 100) and ibm.region_prefiltered
+    assert [p.external_id for p in ps] == ["100001", "100002", "aaaa0003"]
+    assert [p.remote for p in ps] == [None, True, False] and [p.department for p in ps] == ["Cloud", "Software Engineering", None]
+    assert ps[0].posted_at.isoformat() == "2026-12-04T00:00:00+00:00" and ps[2].posted_at is None
+    assert [classify(p)["country"] for p in ps] == ["DE", "GB", "FR"] and classify(ps[0])["city"] == "Ehningen"
+    assert [classify(p)["seniority"] for p in ps[:2]] == ["working_student", "graduate"]
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
-                                 "recruitee", "personio", "workable", "teamtailor"}
+                                 "recruitee", "personio", "workable", "teamtailor", "ibm"}
     print("ok")
 
 

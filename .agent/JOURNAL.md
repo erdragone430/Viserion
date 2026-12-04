@@ -127,3 +127,18 @@ GitHub when the loop was created: T01 handles both.
   knds.de/karriere itself not identified -> T18 should check it. load_scrapers now builds 77.
 - discover_ats SUPPORTED = set(ADAPTERS) (no pending platforms left). test_europe_feed's "no adapter" case uses a fake ats.
 - Fixture test/fixtures/teamtailor/jobs.rss + test in test_ats_adapters. Whole suite green.
+
+## 2026-12-04T17:21Z T11
+- Only IBM needed code: scrapers/ats.py IbmCareers (ats "ibm", ids countries): POST www-api.ibm.com/search/api/v2 with
+  a terms filter on field_keyword_05 + explicit _source list (empty list = 400, none = no _source: the Munich IBM scraper
+  sends [] and is likely broken; untouched per D1). Locations = [_19 "City, CC" or "Multiple Cities", _05 country]. Live 268.
+- SAP: jobs.sap.com is behind Cloudflare (403) and robots disallows ?q=, but its sitemap ids are SmartRecruiters postings of
+  company_identifier SAPITBusinessSysteme (API error names it) -> existing SmartRecruiters adapter, live 1352 (geo filter applies).
+- Microsoft: existing Eightfold adapter with locations = all geo.EUROPE country names -> 229 deduped, no page cap.
+  robots.txt: "Disallow: /" + "Allow: /api/pcsx" = allowed by RFC 9309 longest match, but stdlib robotparser (first match,
+  used by discover_ats.robots_allowed) says disallowed -> T18 should switch to longest-match or it misjudges such sites.
+- Airbus: Workday facet workerSubType (Trainee/Student, Apprentice, VIE) + Europe country facets, search_texts [""]:
+  488 precise early-career jobs, newest first, so the 15-request budget covers the newest 300 (<= ~30 days) and the run is
+  flagged incomplete (deactivation skipped), as before. Live check got 60 then 429 (my facet probes ran just before).
+- Registry (gitignored, backup .agent/tmp/europe_tech.before_T11.json): the 4 entries are verified + "locked": true so
+  discovery leaves them alone. load_scrapers now builds 80. Fixture test/fixtures/ibm/page1.json; whole suite green.

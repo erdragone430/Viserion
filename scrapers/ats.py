@@ -578,7 +578,66 @@ class Teamtailor(AtsAdapter):
         return out
 
 
+class IbmCareers(AtsAdapter):
+    """ids: countries (list of country names as IBM spells them, e.g. "United Kingdom").
+
+    IBM's own careers search (not a shared ATS). Verified 2026-12-04 (www-api.ibm.com robots allows /):
+    POST https://www-api.ibm.com/search/api/v2 {appId "careers", scopes ["careers2"], post_filter, size,
+    from, _source (field list REQUIRED: an empty list is a 400, no list returns no _source)}
+    -> hits{total{value}, hits[{_source{title, url, dcdate, description (snippet),
+    field_keyword_05 country, _08 category, _17 work mode (Remote/Hybrid/""), _18 level
+    (Entry Level/Professional/Internship...), _19 "City, CC", field_text_01 job id}}]}.
+    4591 jobs worldwide, ~300 in Europe, so a terms filter on the country field + 100/page.
+    """
+    ats = "ibm"
+    page_size = 100
+    URL = "https://www-api.ibm.com/search/api/v2"
+    FIELDS = ["title", "url", "dcdate", "description", "field_keyword_05", "field_keyword_08",
+              "field_keyword_17", "field_keyword_18", "field_keyword_19", "field_text_01"]
+
+    @property
+    def region_prefiltered(self) -> bool:
+        return bool(self.ids.get("countries"))
+
+    def fetch_raw(self) -> Any:
+        countries = self.ids.get("countries")
+        jobs, page = [], 0
+        while not self._cap(page):
+            body = {"appId": "careers", "scopes": ["careers2"], "query": {"bool": {"must": []}},
+                    "post_filter": {"terms": {"field_keyword_05": countries}} if countries else {"bool": {"must": []}},
+                    "size": self.page_size, "from": page * self.page_size, "sort": [{"dcdate": "desc"}],
+                    "lang": "zz", "localeSelector": {}, "sm": {"query": "", "lang": "zz"}, "_source": self.FIELDS}
+            try:
+                hits = self._json("POST", self.URL, json=body)["hits"]
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                break
+            batch = hits.get("hits", [])
+            jobs.extend(batch)
+            if len(batch) < self.page_size or len(jobs) >= (hits.get("total") or {}).get("value", 0):
+                break
+            page += 1
+        return jobs
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for hit in raw:
+            src = hit.get("_source") or {}
+            mode = (src.get("field_keyword_17") or "").strip()
+            date = src.get("dcdate")
+            out.append(self._posting(
+                external_id=str(src.get("field_text_01") or hit["_id"]),
+                title=(src.get("title") or "").strip(),
+                locations=[src.get("field_keyword_19"), src.get("field_keyword_05")],  # _19 may be "Multiple Cities"
+                url=src.get("url"),
+                department=src.get("field_keyword_08") or None,
+                posted_at=_iso(f"{date}T00:00:00+00:00") if date else None,
+                remote=(mode == "Remote") if mode else None,
+            ))
+        return out
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
-    Teamtailor,
+    Teamtailor, IbmCareers,
 )}
