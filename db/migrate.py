@@ -1,6 +1,6 @@
 """Minimal SQLite schema migrations keyed on PRAGMA user_version.
 
-# ponytail: one numbered step, no Alembic. Add `_v2` + bump SCHEMA_VERSION
+# ponytail: numbered steps, no Alembic. Add `_vN` to the list in migrate() + bump SCHEMA_VERSION
 # when the schema next changes.
 
 v0 -> v1 (Europe feed):
@@ -11,8 +11,10 @@ v0 -> v1 (Europe feed):
     that only matters for europe_tech's skip_if_notified_in=[munich] check.
   * scraper_health gains feed/ats/seeded_at/last_job_count; sent_telegram_messages gains thread_id.
 
+v1 -> v2 (dashboard): scraper_health gains last_incomplete (deactivation guard reason).
+
 A verified copy of the DB file is written to <db>.bak-<UTC timestamp> before
-any change (the KEEP_BACKUPS newest are kept); if that fails nothing is touched. The step itself runs in one
+any change (the KEEP_BACKUPS newest are kept); if that fails nothing is touched. The steps run in one
 transaction, so a failure mid-way leaves the DB exactly as it was.
 """
 from __future__ import annotations
@@ -31,7 +33,7 @@ from .models import JobPostingRow
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 KEEP_BACKUPS = 5
 
 
@@ -83,8 +85,13 @@ def _v1(con: sqlite3.Connection) -> None:
         con.execute("ALTER TABLE sent_telegram_messages ADD COLUMN thread_id TEXT")
 
 
+def _v2(con: sqlite3.Connection) -> None:
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scraper_health'").fetchone():
+        con.execute("ALTER TABLE scraper_health ADD COLUMN last_incomplete TEXT")
+
+
 def migrate(engine) -> None:
-    """Bring an existing DB up to SCHEMA_VERSION. Fresh DBs are just stamped (create_all builds v1)."""
+    """Bring an existing DB up to SCHEMA_VERSION. Fresh DBs are just stamped (create_all builds the current schema)."""
     raw = engine.raw_connection()
     try:
         con: sqlite3.Connection = raw.driver_connection
@@ -102,12 +109,14 @@ def migrate(engine) -> None:
             con.isolation_level = None  # manual BEGIN/COMMIT so the DDL is transactional too
             try:
                 con.execute("BEGIN IMMEDIATE")
-                _v1(con)
+                # looked up at call time so tests can patch a step
+                for step in [_v1, _v2][version:]:
+                    step(con)
                 con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 con.execute("COMMIT")
             except Exception as exc:
                 con.execute("ROLLBACK")
-                raise MigrationError(f"schema v{SCHEMA_VERSION} migration failed, rolled back: {exc}") from exc
+                raise MigrationError(f"schema v{version} -> v{SCHEMA_VERSION} migration failed, rolled back: {exc}") from exc
             finally:
                 con.isolation_level = old_isolation
         else:

@@ -119,7 +119,9 @@ def end_to_end(acme) -> None:
     r1 = rows["1"]
     assert (r1.seniority, r1.role_family, r1.country, r1.city, r1.category, r1.tier, r1.priority, r1.ats) == \
         ("intern", "software", "NL", "Amsterdam", "quant_trading", 1, 1, "greenhouse")
-    assert session.get(ScraperHealth, "europe_tech:acme").last_job_count == 1, "count after the policy filter"
+    h = session.get(ScraperHealth, "europe_tech:acme")
+    assert h.last_job_count == 1, "count after the policy filter"
+    assert h.last_incomplete is None, "first run counts"
 
     later = backlog + [(3, "Quant Trading Intern 2027", "London, UK"), (4, "Head of Trading", "London"),
                        (5, "Operations Analyst", "Dublin"), (6, "Graduate Software Engineer", "Austin, TX"),
@@ -134,6 +136,15 @@ def end_to_end(acme) -> None:
         "1": ("seeded", "intern", 1), "3": ("sent", "intern", 1),
         "5": ("suppressed", "unknown", 1), "7": ("sent", "junior", 2)}, rows
     assert session.get(ScraperHealth, "europe_tech:acme").last_job_count == 4
+    real_run = type(acme).run
+
+    def capped_run(self):
+        out = real_run(self)
+        self.page_cap_hit = True
+        return out
+    with _serve(_gh(*later)), notify, patch.object(type(acme), "run", capped_run):  # guard reason kept for the dashboard
+        se.run_scraper(session, acme, feed="europe_tech")
+    assert session.get(ScraperHealth, "europe_tech:acme").last_incomplete == "page cap hit, listing incomplete"
     session.close()
 
 

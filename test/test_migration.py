@@ -52,7 +52,7 @@ def demo() -> None:
         Base.metadata.create_all(engine)
 
         con = sqlite3.connect(path)
-        assert con.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert con.execute("PRAGMA user_version").fetchone()[0] == m.SCHEMA_VERSION
         rows = con.execute("SELECT feed, company, external_id, title, notify_status, notified_at, is_active, missed_runs"
                            " FROM job_postings ORDER BY id").fetchall()
         assert rows == [("munich", "acme", "1", "Intern", "sent", "2026-07-01 10:00:00", 1, 0),
@@ -66,7 +66,7 @@ def demo() -> None:
         except sqlite3.IntegrityError:
             pass
         con.rollback()
-        assert con.execute("SELECT feed, seeded_at, last_job_count FROM scraper_health").fetchall() == [("munich", None, None)]
+        assert con.execute("SELECT feed, seeded_at, last_job_count, last_incomplete FROM scraper_health").fetchall() == [("munich", None, None, None)]
         assert con.execute("SELECT chat_id, thread_id FROM sent_telegram_messages").fetchall() == [("123", None)]
         con.close()
 
@@ -105,6 +105,28 @@ def demo() -> None:
         con = sqlite3.connect(path)
         assert con.execute("SELECT count(*) FROM job_postings").fetchone()[0] == 2, "DDL must roll back too"
         con.close()
+        engine.dispose()
+
+    # v1 -> v2: only the new scraper_health column, rows kept
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "jobs.db")
+        engine = create_engine(f"sqlite:///{path}")
+        with patch.object(m, "SCHEMA_VERSION", 1), patch.object(m, "_v2", lambda con: None):
+            m.migrate(engine)  # stamped v1
+        engine.dispose()
+        con = sqlite3.connect(path)
+        con.executescript(OLD_SCHEMA.split("INSERT")[0]
+                          + "INSERT INTO job_postings (company, external_id, title) VALUES ('acme', '1', 'x');"
+                          " INSERT INTO scraper_health (company, consecutive_failures) VALUES ('acme', 2);")
+        con.close()
+        engine = create_engine(f"sqlite:///{path}")
+        m.migrate(engine)
+        con = sqlite3.connect(path)
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert con.execute("SELECT company, consecutive_failures, last_incomplete FROM scraper_health").fetchall() == [("acme", 2, None)]
+        assert con.execute("SELECT count(*) FROM job_postings").fetchone()[0] == 1  # not rebuilt
+        con.close()
+        assert len(glob.glob(path + ".bak-*")) == 1
         engine.dispose()
 
     # fresh DB: stamped, create_all builds v1 directly, no backup

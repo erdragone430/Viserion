@@ -317,6 +317,7 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
         # but never to 0: an empty run would otherwise disarm the drop check for the run after it
         if kept:
             health.last_job_count = len(kept)
+        health.last_incomplete = guard  # dashboard only
         if guard:
             logger.warning("%s: not counting this run toward deactivation: %s", key, guard)
         else:
