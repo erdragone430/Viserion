@@ -20,6 +20,7 @@ Live verification (2026-12-03) is recorded per class.
 from __future__ import annotations
 
 import html
+import json
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -28,6 +29,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 from .base import BaseScraper, JobPosting
+from .classify import seniority
 from .geo import europe_country
 from .http import session
 
@@ -853,7 +855,138 @@ class BofaCareers(AtsAdapter):
         return list(out.values())
 
 
+def _strip_postcode(location: str) -> str:
+    """"Rotterdam, NL, 3194" / "Paris, 75, FR" -> "Rotterdam, NL" / "Paris, FR" (geo.locate trips on the digits)."""
+    return ", ".join(p.strip() for p in location.split(",") if p.strip() and not re.search(r"\d", p))
+
+
+class SuccessFactors(AtsAdapter):
+    """ids: host (the SAP SuccessFactors Recruiting Marketing "RMK" career site, e.g. "jobs.example.com").
+
+    career*.successfactors.eu itself is robots "Disallow: /", and RMK sites disallow /services/ (the RSS
+    feed), but allow the server-rendered search: GET https://{host}/search/?q=&startrow=N (25 per page,
+    "Showing 1 to 25 of 481" / "Results <b>1 - 25</b> of <b>183</b>"). Two layouts, both parsed:
+    tiles (<li class="job-tile job-id-N"> with desktop-section-{location|multilocation|dept|date}-value
+    divs; several locations joined by " • ") and the classic table (<tr class="data-row"> with jobLocation,
+    jobDepartment, jobDate spans). Locations look like "Ulm, DE, 89077" (postcode stripped).
+    Verified 2026-12-04: jobs.hensoldt.net 481 (tiles), jobs.cfm.com 21 (tiles), careers.qinetiq.com 183 (table).
+    """
+    ats = "successfactors"
+    page_size = 25
+    ROW = re.compile(r'<li class="job-tile |<tr class="data-row')
+
+    def fetch_raw(self) -> Any:
+        pages, start, total = [], 0, None
+        while not self._cap(len(pages)):
+            try:
+                resp = session().get(f"https://{self.ids['host']}/search/", params={"q": "", "startrow": start})
+                resp.raise_for_status()
+            except Exception as exc:
+                self._partial(exc, len(pages))
+                break
+            pages.append(resp.text)
+            rows = len(self.ROW.findall(resp.text))
+            m = re.search(r"(?:Showing|Results)\D*\d+\D+\d+\D*?\b(?:of|von)\b\D*?([\d,.]+)", resp.text)
+            total = int(re.sub(r"\D", "", m.group(1))) if m else total
+            start += rows
+            if not rows or (total is not None and start >= total):
+                break
+        return pages
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = {}
+        for page in raw:
+            for row in self.ROW.split(page)[1:]:
+                link = re.search(r'class="jobTitle-link[^"]*"[^>]*href="(/job/[^"]+/(\d+)/)"[^>]*>(.*?)</a>'
+                                 r'|href="(/job/[^"]+/(\d+)/)"[^>]*class="jobTitle-link[^"]*"[^>]*>(.*?)</a>', row, re.S)
+                if not link:
+                    continue
+                href, job_id, title = link.group(1, 2, 3) if link.group(1) else link.group(4, 5, 6)
+                fields = {k: _text(v) for k, v in re.findall(r'desktop-section-(\w+)-value">(.*?)</div>', row, re.S)}
+                for k, v in re.findall(r'class="job(Location|Department|Date)">(.*?)</span>', row, re.S):
+                    fields.setdefault(k.lower(), _text(v))
+                locs = fields.get("multilocation") or fields.get("location") or ""
+                date = fields.get("date") or ""
+                try:
+                    posted = datetime.strptime(date, "%b %d, %Y").replace(tzinfo=timezone.utc)
+                except ValueError:
+                    posted = None
+                out[job_id] = self._posting(
+                    external_id=job_id, title=_text(title),
+                    locations=[_strip_postcode(loc) for loc in locs.split("•")],
+                    url=f"https://{self.ids['host']}{html.unescape(href)}",
+                    department=fields.get("dept") or fields.get("department") or None,
+                    posted_at=posted)
+        return list(out.values())
+
+
+class JobShop(AtsAdapter):
+    """ids: host (a talents-connect / job-shop.com career site, e.g. "careers.example.com").
+
+    Deutsche Börse's careers site (registry said "successfactors": that is only the apply backend,
+    career5.successfactors.eu, robots "Disallow: /"). robots.txt disallows /api/ and /_/, so:
+    GET https://{host}/search lists every open job in a <noscript> block (title + /jobs/<slug>/<uuid>),
+    without locations; each job page carries a schema.org JobPosting (jobLocation.name "Luxembourg, LU",
+    datePosted, description, occupationalCategory). Verified 2026-12-04: careers.deutsche-boerse.com 145
+    on /search (its sitemap-jobs.xml lists 149; the extras are not on the public search).
+    ponytail: job pages are fetched only for titles not classified "experienced" (those are dropped by
+    the notify policy anyway; ~100 of 145 pages, 1 s apart). Experienced ones are returned without location.
+    """
+    ats = "jobshop"
+    page_cap = 300  # job pages per run
+    LINK = re.compile(r'<li><a href="(https://[^"]+/jobs/[^"]+/([0-9a-f-]{36}))">(.*?)</a></li>')
+
+    def fetch_raw(self) -> Any:
+        resp = session().get(f"https://{self.ids['host']}/search")
+        resp.raise_for_status()
+        jobs = {job_id: {"url": url, "title": _text(title)} for url, job_id, title in self.LINK.findall(resp.text)}
+        fetched = 0
+        for job in jobs.values():
+            if seniority(job["title"]) == "experienced" or self._cap(fetched):
+                continue
+            try:
+                page = session().get(job["url"])
+                page.raise_for_status()
+            except Exception as exc:
+                self.incomplete = True
+                logger.warning("jobshop/%s: job page %s failed, kept without location: %s", self.company, job["url"], exc)
+                continue
+            fetched += 1
+            job["ld"] = self._job_posting(page.text)
+        return jobs
+
+    @staticmethod
+    def _job_posting(page: str) -> dict | None:
+        for block in re.findall(r'<script[^>]*ld\+json[^>]*>(.*?)</script>', page, re.S):
+            try:
+                data = json.loads(block)
+            except ValueError:
+                continue
+            for g in data.get("@graph", [data]) if isinstance(data, dict) else data:
+                if isinstance(g, dict) and g.get("@type") == "JobPosting":
+                    return g
+        return None
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for job_id, job in raw.items():
+            ld = job.get("ld") or {}
+            places = ld.get("jobLocation") or []
+            places = places if isinstance(places, list) else [places]
+            text = _text(ld.get("description"))
+            posted = _iso(ld.get("datePosted"))  # date only ("2026-12-04") parses naive
+            out.append(self._posting(
+                external_id=job_id, title=job["title"], url=job["url"],
+                locations=[p.get("name") or ", ".join(filter(None, [(p.get("address") or {}).get("addressLocality"),
+                                                                     (p.get("address") or {}).get("addressCountry")]))
+                           for p in places],
+                department=ld.get("occupationalCategory") or None,
+                posted_at=posted and posted.replace(tzinfo=posted.tzinfo or timezone.utc),
+                description=text[:2000] or None))
+        return out
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
-    Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers,
+    Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop,
 )}

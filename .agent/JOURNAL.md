@@ -168,3 +168,17 @@ GitHub when the loop was created: T01 handles both.
 - geo.locate: a country name inside a non-European place ("North Wales, United States", "New England, US") is no
   longer Europe (only when the last segment is a non-European country and no segment is a bare European country).
 - Registry: both entries verified + locked (backup .agent/tmp/europe_tech.before_T13.json). Whole suite green.
+
+## 2026-12-04T19:35Z T14
+- New ats.SuccessFactors (ids host): SAP SF RMK career sites, GET {host}/search/?q=&startrow=N (robots allows /search/,
+  disallows /services/ = the RSS feed; career*.successfactors.eu is "Disallow: /"). Parses both RMK layouts: tiles
+  (Hensoldt, CFM) and the classic table (QinetiQ). Postcode segments stripped ("Ulm, DE, 89077" -> "Ulm, DE"), else
+  geo.locate returns None. Live: jobs.hensoldt.net 481, jobs.cfm.com 21, careers.qinetiq.com 180 (of 183 shown).
+- Deutsche Börse is not SF-hosted publicly: careers.deutsche-boerse.com is talents-connect/job-shop (robots disallows /api/).
+  New ats.JobShop: /search noscript list (145; sitemap has 149, extras not on public search) + JSON-LD JobPosting per job
+  page for locations/date/description, fetched only for titles not classified "experienced" (~100 pages, 1 s apart).
+- Registry: deutsche_borse (jobshop), hensoldt, capital_fund_management, qinetiq (successfactors) verified + locked
+  (backup .agent/tmp/europe_tech.before_T14.json). discover_ats SUPPORTED now also excludes "successfactors" (signature
+  carries no host). Dry runs: deutsche_borse kept 84/145, hensoldt 347/481. Whole suite green.
+- Follow-up idea (not done): Deutsche Börse titles "Student - X (f/m/d)" are working-student jobs but classify "unknown"
+  (stored, suppressed). A classifier rule for a leading "Student -" would make them notify.

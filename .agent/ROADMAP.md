@@ -138,7 +138,8 @@ updated (status verified) for the companies it covers. Respect robots.txt.
   - done: 75913a9 ats.Icims (Jibe /api/jobs: SIG 269, Booking.com 120) + ats.TalentBrew (Arm 161, Europe country pages); registry loads 83
 - [x] T13 Avature adapter (Goldman Sachs, Bank of America); per-company config is fine
   - done: 8751060 Neither uses Avature publicly: ats.GoldmanHigher (GS GraphQL, Europe filter, 224) + ats.BofaCareers (servlets, 2085 / 85 Europe); registry loads 85
-- [ ] T14 SuccessFactors adapter (Deutsche Börse, Hensoldt)
+- [x] T14 SuccessFactors adapter (Deutsche Börse, Hensoldt)
+  - done: SHA ats.SuccessFactors RMK /search/ (Hensoldt 481, CFM 21, QinetiQ 180) + ats.JobShop (Deutsche Börse 145); registry loads 89
 - [ ] T15 Beesite adapter (Deutsche Bank)
 - [ ] T16 Taleo adapter (Société Générale)
 - [ ] T17 Meta (Playwright, last). If Playwright cannot run headless here, mark blocked.

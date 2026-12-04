@@ -255,9 +255,53 @@ def demo() -> None:
     ps, calls = run(b, Resp(first), Resp({"totalMatches": 3, "jobsList": []}), page_size=2)
     assert [c[2]["start"] for c in calls] == [0, 2] and [c[2]["rows"] for c in calls] == [2, 4] and len(ps) == 2
 
+    # SuccessFactors RMK: tiles (multilocation " • ", postcodes stripped, dates) paged by startrow; table layout
+    def html_page(name):
+        r = Resp()
+        r.text = (FIX / name).read_text()
+        return r
+    a = ats.SuccessFactors("acme", host="jobs.example.com")
+    ps, calls = run(a, html_page("successfactors/tiles1.html"), html_page("successfactors/tiles2.html"))
+    assert [(c[1], c[2]) for c in calls] == [("https://jobs.example.com/search/", {"q": "", "startrow": 0}),
+                                             ("https://jobs.example.com/search/", {"q": "", "startrow": 2})], calls
+    assert [p.external_id for p in ps] == ["1000001", "1000002", "1000003"] and not a.incomplete
+    assert [p.locations for p in ps] == [["Ulm, DE", "Taufkirchen, DE"], ["Rotterdam, NL"], ["Paris, FR"]], \
+        [p.locations for p in ps]
+    assert ps[1].title == "Quality System & Audit Management"
+    assert ps[1].url == "https://jobs.example.com/job/Rotterdam-Quality-System-&-Audit-Management-3194/1000002/"
+    assert ps[0].posted_at.isoformat() == "2026-12-04T00:00:00+00:00" and ps[2].posted_at is None
+    assert [p.department for p in ps] == [None, None, "Research"]
+    assert [classify(p)["country"] for p in ps] == ["DE", "NL", "FR"]
+    assert [classify(p)["seniority"] for p in ps] == ["working_student", "unknown", "intern"]
+    ps, calls = run(ats.SuccessFactors("acme", host="careers.example.com"), html_page("successfactors/table1.html"))
+    assert len(calls) == 1 and [p.external_id for p in ps] == ["2000001", "2000002"]
+    assert [p.locations for p in ps] == [["Farnborough, England, United Kingdom"], ["Ottawa, Carleton, Canada"]]
+    assert [p.department for p in ps] == ["Software Engineering", "Systems Engineering"]
+    assert [classify(p)["country"] for p in ps] == ["GB", None]
+    # a failing later page keeps the first one
+    a = ats.SuccessFactors("acme", host="jobs.example.com")
+    ps, _ = run(a, html_page("successfactors/tiles1.html"), Resp(error=RuntimeError("503")))
+    assert len(ps) == 2 and a.incomplete
+
+    # job-shop (Deutsche Börse): /search noscript list, JSON-LD job pages only for non-experienced titles
+    a = ats.JobShop("acme", host="careers.example.com")
+    ps, calls = run(a, html_page("jobshop/search.html"), html_page("jobshop/job1.html"),
+                    Resp(error=RuntimeError("404")))
+    base = "https://careers.example.com/jobs/"
+    assert [c[1] for c in calls] == ["https://careers.example.com/search",
+                                     base + "intern-software-development-f-m-d/aaaaaaaa-0000-4000-8000-000000000001",
+                                     base + "student-data-scientist-f-m-d/aaaaaaaa-0000-4000-8000-000000000003"], calls
+    assert [p.external_id[-1] for p in ps] == ["1", "2", "3"] and a.incomplete  # job 3's page failed
+    assert ps[0].title == "Intern - Software Development & DevOps (f/m/d)"
+    assert ps[0].locations == ["Luxembourg, LU", "Prague, CZ"] and ps[1].locations == ps[2].locations == []
+    assert ps[0].posted_at.isoformat() == "2026-12-04T00:00:00+00:00" and ps[0].department == "Information Technology"
+    assert ps[0].description == "Your area of work Join our DevOps team."
+    assert [classify(p)["country"] for p in ps] == ["LU, CZ", None, None]
+    assert [classify(p)["seniority"] for p in ps] == ["intern", "experienced", "unknown"]
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
                                  "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
-                                 "talentbrew", "goldman", "bofa"}
+                                 "talentbrew", "goldman", "bofa", "successfactors", "jobshop"}
     print("ok")
 
 
