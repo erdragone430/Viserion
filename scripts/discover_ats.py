@@ -29,7 +29,10 @@ import argparse
 import concurrent.futures
 import json
 import logging
+import os
 import re
+import signal
+import subprocess
 import sys
 import threading
 from collections import Counter
@@ -181,15 +184,39 @@ def fetch_static(url: str, notes: list[str], link_re: re.Pattern = JOB_LINK) -> 
 
 
 _browser_lock = threading.Lock()
+RENDER_TIMEOUT = 90  # s, whole Chromium session incl. launch; Playwright's own timeouts don't cover launch/close
+
+
+def render_isolated(url: str, notes: list[str], timeout: float = RENDER_TIMEOUT, cmd: list[str] | None = None) -> list[str]:
+    """fetch_rendered() in a child process: a hung or crashing Chromium costs at most `timeout`, never the run."""
+    cmd = cmd or [sys.executable, str(Path(__file__).resolve()), "--render", url]
+    with _browser_lock:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        try:
+            out, _ = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)  # the whole group: Chromium children too
+            proc.communicate()
+            notes.append(f"render timed out after {timeout}s: {url}")
+            return []
+    try:
+        if proc.returncode:
+            raise ValueError(f"exit {proc.returncode}")
+        d = json.loads(out)
+        notes += d["notes"]
+        return d["texts"]
+    except Exception as exc:
+        notes.append(f"render crashed {url}: {type(exc).__name__}: {exc}"[:160])
+        return []
 
 
 def fetch_rendered(url: str, notes: list[str]) -> list[str]:
-    """Chromium render: page HTML + every request URL (XHRs reveal API-driven boards). One at a time."""
+    """Chromium render: page HTML + every request URL (XHRs reveal API-driven boards). Call via render_isolated()."""
     if not robots_allowed(url):
         return []
     from playwright.sync_api import sync_playwright
     seen: list[str] = []
-    with _browser_lock, sync_playwright() as p:
+    with sync_playwright() as p:
         browser = p.chromium.launch()
         try:
             page = browser.new_page(user_agent=USER_AGENT)
@@ -375,7 +402,7 @@ def discover(entry: dict, browser: bool) -> dict:
     hits = detect(texts)
     if browser and not any(a in SUPPORTED for a, _ in hits) and urls:
         try:
-            rendered = [t for u in urls[:2] for t in fetch_rendered(u, notes)]
+            rendered = [t for u in urls[:2] for t in render_isolated(u, notes)]
             reached = reached or any(len(t) > 500 for t in rendered)
             hits += [h for h in detect(rendered) if h not in hits]
         except Exception as exc:
@@ -523,7 +550,12 @@ def main() -> None:
     ap.add_argument("--skip-verified", action="store_true")
     ap.add_argument("--no-browser", action="store_true", help="skip the Chromium fallback")
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--render", metavar="URL", help=argparse.SUPPRESS)  # internal: child of render_isolated()
     args = ap.parse_args()
+    if args.render:
+        notes: list[str] = []
+        print(json.dumps({"texts": fetch_rendered(args.render, notes), "notes": notes}))
+        return
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("urllib3").setLevel(logging.ERROR)
 
