@@ -137,7 +137,7 @@ updated (status verified) for the companies it covers. Respect robots.txt.
 - [x] T12 iCIMS adapter (SIG, Arm, Booking.com)
   - done: 75913a9 ats.Icims (Jibe /api/jobs: SIG 269, Booking.com 120) + ats.TalentBrew (Arm 161, Europe country pages); registry loads 83
 - [x] T13 Avature adapter (Goldman Sachs, Bank of America); per-company config is fine
-  - done: SHA Neither uses Avature publicly: ats.GoldmanHigher (GS GraphQL, Europe filter, 224) + ats.BofaCareers (servlets, 2085 / 85 Europe); registry loads 85
+  - done: 8751060 Neither uses Avature publicly: ats.GoldmanHigher (GS GraphQL, Europe filter, 224) + ats.BofaCareers (servlets, 2085 / 85 Europe); registry loads 85
 - [ ] T14 SuccessFactors adapter (Deutsche Börse, Hensoldt)
 - [ ] T15 Beesite adapter (Deutsche Bank)
 - [ ] T16 Taleo adapter (Société Générale)
