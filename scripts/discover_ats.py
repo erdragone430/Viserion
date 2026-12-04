@@ -48,6 +48,7 @@ from scrapers.geo import europe_country  # noqa: E402
 from scrapers.http import USER_AGENT, session, set_host_limits  # noqa: E402
 
 REGISTRY = ROOT / "targets" / "europe_tech.json"
+GUESS_PATHS_OVERRIDE: list[str] = []  # registry "guess_paths", set in main()
 OUT = ROOT / "scripts" / "out"
 logger = logging.getLogger("discover")
 
@@ -86,6 +87,9 @@ SUPPORTED = set(ADAPTERS) | {"workable", "personio", "teamtailor"}  # last 3: pr
 EARLY_SITE = re.compile(r"campus|student|graduat|early|universit|intern|junior|young|trainee", re.I)
 JOB_LINK = re.compile(r"open (roles|positions)|job (openings|search)|search jobs|all jobs|vacanc|current openings|"
                       r"view (all )?(jobs|roles|openings)|stellenangebote|offene stellen|join us|students|graduates", re.I)
+# tried on the company's domain when none of its registry URLs answers 2xx (registry "guess_paths" overrides)
+GUESS_PATHS = ["/careers", "/careers/", "/jobs", "/career", "/karriere", "/en/careers", "/company/careers", "/join-us", "/"]
+HOME_LINK = re.compile(r"careers?|jobs|karriere|join (us|the team)|work (with|at) us|vacancies", re.I)
 SLUG_PLATFORMS = ("greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "personio")
 NOISE_WORDS = re.compile(r"\b(trading|capital|group|technologies|technology|securities|financial|labs?|ai|markets|bank(ing)?|"
                          r"international|systems|defence|defense|aerospace|robotics|research|inc|ltd|plc|ag|gmbh|se|the)\b", re.I)
@@ -116,6 +120,7 @@ def name_matches(company: str, api: dict) -> bool:
 
 # --- page fetching ---------------------------------------------------------------------------
 _robots: dict[str, robotparser.RobotFileParser | None] = {}
+_dead_hosts: set[str] = set()  # connection failed once: don't pay the retry backoff again per guessed path
 _robots_lock = threading.Lock()
 
 
@@ -133,8 +138,11 @@ def robots_allowed(url: str) -> bool:
     return _robots[root].can_fetch(USER_AGENT, url)
 
 
-def fetch_static(url: str, notes: list[str]) -> list[str]:
+def fetch_static(url: str, notes: list[str], link_re: re.Pattern = JOB_LINK) -> list[str]:
     """Texts to scan: final URL, HTML, ATS iframes and 'jobs' links one level deep."""
+    host = urlsplit(url).netloc
+    if host in _dead_hosts:
+        return []
     if not robots_allowed(url):
         notes.append(f"robots.txt disallows {url}")
         return []
@@ -142,6 +150,8 @@ def fetch_static(url: str, notes: list[str]) -> list[str]:
         resp = session().get(url, timeout=20)
     except Exception as exc:
         notes.append(f"fetch failed {url}: {type(exc).__name__}")
+        if "Connection" in type(exc).__name__ or "Timeout" in type(exc).__name__:
+            _dead_hosts.add(host)
         return []
     texts = [resp.url + " " + url]
     if not resp.ok:
@@ -157,7 +167,7 @@ def fetch_static(url: str, notes: list[str]) -> list[str]:
         absolute = urljoin(resp.url, href)
         texts.append(absolute)
         same_site = urlsplit(absolute).netloc.split(".")[-2:] == urlsplit(resp.url).netloc.split(".")[-2:]
-        if tag.name == "iframe" or (same_site and JOB_LINK.search(tag.get_text(" ", strip=True) or "")):
+        if tag.name == "iframe" or (same_site and link_re.search(tag.get_text(" ", strip=True) or "")):
             follow.append(absolute)
     for link in list(dict.fromkeys(follow))[:4]:
         if link.rstrip("/") == resp.url.rstrip("/") or not robots_allowed(link):
@@ -185,10 +195,19 @@ def fetch_rendered(url: str, notes: list[str]) -> list[str]:
             page = browser.new_page(user_agent=USER_AGENT)
             page.on("request", lambda r: seen.append(r.url))
             try:
-                page.goto(url, wait_until="networkidle", timeout=30000)
+                # not "networkidle": pages that keep polling never settle; give XHR boards a few seconds instead
+                page.goto(url, wait_until="load", timeout=30000)
+                page.wait_for_timeout(5000)
             except Exception as exc:
                 notes.append(f"render: {type(exc).__name__}")
-            html = page.content()
+            html = ""
+            for _ in range(3):  # content() throws while a client-side redirect is still navigating
+                try:
+                    page.wait_for_load_state("domcontentloaded", timeout=10000)
+                    html = page.content()
+                    break
+                except Exception:
+                    page.wait_for_timeout(2000)
             frames = [f.url for f in page.frames]
         finally:
             browser.close()
@@ -251,9 +270,12 @@ def probe(ats: str, ids: dict) -> tuple[int | None, str | None, dict]:
         offers = r.json()["offers"]
         return len(offers), {"name": offers[0].get("company_name") if offers else None}, {}
     if ats == "personio":
-        r = s.get(f"https://{ids['subdomain']}.jobs.personio.{ids.get('tld', 'de')}/xml")
+        for tld in dict.fromkeys([ids.get("tld", "de"), "de", "com"]):
+            r = s.get(f"https://{ids['subdomain']}.jobs.personio.{tld}/xml")
+            if r.status_code != 404:
+                break
         r.raise_for_status()
-        return r.text.count("<position>"), {}, {}
+        return r.text.count("<position>"), {}, {"tld": tld}
     if ats == "workable":
         r = s.post(f"https://apply.workable.com/api/v3/accounts/{ids['account']}/jobs", json={})
         r.raise_for_status()
@@ -336,6 +358,20 @@ def discover(entry: dict, browser: bool) -> dict:
     urls = [u for u in [entry.get("careers_url"), *entry.get("extra_urls", [])] if u]
     texts = [t for u in urls for t in fetch_static(u, notes)]
     reached = any(len(t) > 500 for t in texts)
+    if not reached and urls:
+        host = urlsplit(urls[0]).netloc
+        root = ".".join(host.split(".")[-2:])
+        for path in GUESS_PATHS_OVERRIDE or GUESS_PATHS:
+            for h in dict.fromkeys([host, f"www.{root}", root]):
+                guessed = fetch_static(f"https://{h}{path}", [], HOME_LINK if path == "/" else JOB_LINK)
+                if any(len(t) > 500 for t in guessed):
+                    texts += guessed
+                    reached = True
+                    notes.append(f"registry URL failed, used https://{h}{path}")
+                    urls.insert(0, f"https://{h}{path}")
+                    break
+            if reached:
+                break
     hits = detect(texts)
     if browser and not any(a in SUPPORTED for a, _ in hits) and urls:
         try:
@@ -347,7 +383,7 @@ def discover(entry: dict, browser: bool) -> dict:
 
     for ats, ids in hits:
         if ats == "eightfold" and "domain" not in ids:
-            m = re.search(r"[?&]domain=([a-z0-9.-]+)", " ".join(texts))
+            m = re.search(r"[?&]domain=([a-z0-9-]+\.[a-z0-9.-]+)", " ".join(texts))
             ids["domain"] = m.group(1) if m else ".".join(urlsplit(urls[0]).netloc.split(".")[-2:])
     # Workday: probe one site per tenant, preferring an early-careers site
     wd = [h for h in hits if h[0] == "workday"]
@@ -367,7 +403,7 @@ def discover(entry: dict, browser: bool) -> dict:
         for slug in slug_guesses(name):
             candidates += [(ats, guess_ids(ats, slug, name), "guess") for ats in SLUG_PLATFORMS]
 
-    results = []
+    results, probe_errors, unconfirmed = [], [], []
     seen = set()
     for ats, ids, source in candidates:
         key = (ats, json.dumps(ids, sort_keys=True))
@@ -379,6 +415,9 @@ def discover(entry: dict, browser: bool) -> dict:
         except Exception as exc:
             if source != "guess":
                 notes.append(f"{ats} {ids} probe failed: {type(exc).__name__}: {str(exc)[:80]}")
+                code = getattr(getattr(exc, "response", None), "status_code", None)
+                if code is None or code == 429 or code >= 500:  # rate limit / outage: the board is still real
+                    probe_errors.append((ats, ids, source, f"{type(exc).__name__} {code or ''}".strip()))
             continue
         if source == "guess" and not n:
             continue  # e.g. SmartRecruiters answers 200/totalFound=0 for any unknown company
@@ -387,21 +426,35 @@ def discover(entry: dict, browser: bool) -> dict:
         if not confirmed and api.get("name"):
             notes.append(f"{ats}:{list(ids.values())[0]} belongs to {api['name']!r}, not this company")
             continue
+        if not confirmed and source == "guess":  # e.g. personio "amazon": works, but nothing says it's Amazon
+            unconfirmed.append(f"{ats}:{list(ids.values())[0]} ({n} jobs)")
+            continue
         results.append({"ats": ats, "ids": {**ids, **extra}, "jobs": n, "confirmed": confirmed,
                         "source": source, "facets": bool(extra)})
 
     detected = sorted({f"{a}" for a, _ in hits})
+    if unconfirmed:
+        notes.append("unconfirmed slug guesses (not used): " + ", ".join(unconfirmed))
     if results:
-        best = sorted(results, key=lambda r: (not r["confirmed"], r["source"] != "page", -(r["jobs"] or 0)))[0]
+        # biggest confirmed board wins: a page can link a 3-job "talent community" board next to the real one
+        ranked = sorted(results, key=lambda r: (not r["confirmed"], -(r["jobs"] or 0), r["source"] != "page"))
+        best = ranked[0]
         status = "verified" if best["confirmed"] and (best["jobs"] or best["source"] == "page") else "unverified"
         n = best["jobs"]
         notes.insert(0, f"{best['ats']} via {best['source']}: {n} jobs"
                      + ("; Europe country facets captured" if best["facets"] else "")
                      + ("" if best["ats"] in ADAPTERS else "; adapter not built yet"))
-        if len(results) > 1:
-            notes.append("other boards: " + ", ".join(f"{r['ats']}:{list(r['ids'].values())[0]}({r['jobs']})" for r in results if r is not best))
+        alt = [{"ats": r["ats"], "ids": r["ids"], "jobs": r["jobs"]} for r in ranked[1:] if r["confirmed"]]
+        if alt:
+            notes.append("other boards: " + ", ".join(f"{r['ats']}:{list(r['ids'].values())[0]}({r['jobs']})" for r in alt))
+        if best["ats"] == "lever" and n == 100:
+            n = "100+"  # probe asks for one 100-row page
         return {"status": status, "ats": best["ats"], "ids": best["ids"], "jobs": n, "notes": "; ".join(notes),
-                "detected": detected, **({"verified_at": now()} if status == "verified" else {})}
+                "detected": detected, "alt_boards": alt, **({"verified_at": now()} if status == "verified" else {})}
+    if probe_errors:  # detected on the site, but the API wouldn't answer right now (Workday 429s)
+        ats, ids, source, err = probe_errors[0]
+        return {"status": "unverified", "ats": ats, "ids": ids, "jobs": None, "detected": detected, "alt_boards": [],
+                "notes": "; ".join([f"{ats} via {source}, probe failed ({err}) - re-run with --only"] + notes)}
     if unsupported:
         return {"status": "custom_needed", "ats": unsupported[0], "ids": {}, "jobs": None, "detected": detected,
                 "notes": "; ".join([f"{', '.join(unsupported)} detected (no generic adapter)"] + notes)}
@@ -435,6 +488,11 @@ def report(companies: list[dict]) -> str:
     t12 = [c for c in rows if c["tier"] <= 2]
     ok12 = [c for c in t12 if c.get("status") == "verified" and c.get("ats") in ADAPTERS]
     out += [f"- **Tier 1+2: {len(ok12)}/{len(t12)} ({100 * len(ok12) // max(len(t12), 1)}%)**", ""]
+    small = [c for c in rows if c.get("status") == "verified" and isinstance(c.get("jobs"), int) and c["jobs"] < 5]
+    if small:
+        out += ["## Check: verified but tiny board (< 5 jobs) — may be a subsidiary / regional board, not the main one", "",
+                *[f"- tier {c['tier']} **{c['name']}**: {c['ats']} {', '.join(f'{k}={v}' for k, v in c['ids'].items() if k != 'applied_facets')} — {c['jobs']} jobs"
+                  for c in sorted(small, key=lambda c: (c['tier'], c['name']))], ""]
     for title, statuses in (("Needs a custom scraper / adapter", ("custom_needed",)), ("Failed", ("failed",)),
                             ("Unverified (API works, identifier guessed — please confirm)", ("unverified",)),
                             ("Verified, adapter not built yet", ())):
@@ -471,6 +529,7 @@ def main() -> None:
 
     reg = json.loads(REGISTRY.read_text())
     set_host_limits(reg.get("host_limits", {}))
+    GUESS_PATHS_OVERRIDE[:] = reg.get("guess_paths", [])
     todo = [c for c in reg["companies"] if not c.get("locked")
             and (not args.only or c["slug"] in args.only)
             and not (args.skip_verified and c.get("status") == "verified")]
