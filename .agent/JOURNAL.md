@@ -213,7 +213,7 @@ GitHub when the loop was created: T01 handles both.
 - If unblocked: /jobsearch/sitemap.xml is the cheapest source (no browser); otherwise the graphql all_jobs capture the Munich
   scraper uses (data.job_search_with_featured_jobs_v2.all_jobs). Registry meta stays custom_needed.
 
-## 2026-12-04T21:15Z T18
+## 2026-12-04T20:12Z T18
 - Re-ran discover_ats.py --only for the 7 unverified/failed (Google skipped: robots disallows its results page). Backup
   .agent/tmp/europe_tech.before_T18.json, log .agent/tmp/discover_T18.log.
 - Salesforce: workday 1544 jobs + Europe facets; careers.salesforce.com 403s scripts, tenant name = company -> verified.
