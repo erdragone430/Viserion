@@ -142,7 +142,8 @@ updated (status verified) for the companies it covers. Respect robots.txt.
   - done: 198bfea ats.SuccessFactors RMK /search/ (Hensoldt 481, CFM 21, QinetiQ 180) + ats.JobShop (Deutsche Börse 145); registry loads 89
 - [x] T15 Beesite adapter (Deutsche Bank)
   - done: d625dda ats.Beesite (api-deutschebank.beesite.de /search 1849 + /graduatesearch 67); dry run kept 1155/1916; registry loads 90
-- [ ] T16 Taleo adapter (Société Générale)
+- [x] T16 Taleo adapter (Société Générale)
+  - done: 1d39d52 Taleo only redirects: ats.SgCareers (careers site Quantum search via token + proxy, 1056 docs = 994 offers); dry run kept 497; registry loads 91
 - [ ] T17 Meta (Playwright, last). If Playwright cannot run headless here, mark blocked.
 - [ ] T18 Re-run discovery for everything still unverified or failed (incl. Workday
   tenants that were rate-limited in T02: Salesforce, State Street;

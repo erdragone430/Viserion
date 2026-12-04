@@ -193,3 +193,14 @@ GitHub when the loop was created: T01 handles both.
 - Live 1916 (1849 roles + 67 programmes, 500/page, 5 requests); dry run --company deutsche_bank kept 1155. Titles html-unescaped.
 - Registry deutsche_bank verified + locked (backup .agent/tmp/europe_tech.before_T15.json); loads 90. discover_ats SUPPORTED
   excludes "beesite" (signature has no tenant). Skipped: the German "azubi" (Ausbildung) module. Whole suite green.
+
+## 2026-12-04T20:35Z T16
+- socgen.taleo.net/careersection/... redirects to careers.societegenerale.com (Drupal); apply links go to Oracle Recruiting
+  (fa-erng-saasfaprod1, site CX_1) but that only holds 203 jobs, so it is not the source. The site's own search is complete:
+  GET /en/search (cookie + drupalSettings csrfToken, quantum.base_url) -> GET /sg-careers-offers/get-token -> POST
+  /search-proxy.php (X-Proxy-URL {base_url}/search-profile, Bearer token), skipCount 1000. robots only blocks /search/ and /search?.
+- New ats.SgCareers (ats "sgcareers", ids host). 1056 docs = 994 offers (some in en + fr; en wins). Dry run kept 497.
+- classify: descriptions "Contract: Internship" -> intern, "Contract: Trainee|Apprenticeship|International Volunteer Program"
+  -> graduate (only reached when the title says nothing; ~50 French internship titles like "Data Scientist – DataLab").
+- Registry societe_generale verified + locked (backup .agent/tmp/europe_tech.before_T16.json); loads 91. Whole suite green.
+- Not done: 13 Monaco jobs are outside geo.EUROPE (scope EU27+UK+CH+NO+IS+LI+RS) and get dropped; add MC there if wanted.
