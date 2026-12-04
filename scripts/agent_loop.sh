@@ -9,6 +9,7 @@
 #   tail -f .agent/logs/loop.log     # follow progress
 #
 # Env knobs: MAX_ITER (60), MAX_TURNS (300), ITER_TIMEOUT seconds (10800), PAUSE seconds (20),
+#            LIMIT_WAIT seconds (1800) and MAX_LIMIT_WAITS (16) for usage/rate limits,
 #            MODEL (unset = your default), NOTIFY_CMD (command run with one message argument).
 set -uo pipefail
 
@@ -19,6 +20,8 @@ MAX_ITER=${MAX_ITER:-60}
 MAX_TURNS=${MAX_TURNS:-300}
 ITER_TIMEOUT=${ITER_TIMEOUT:-10800}
 PAUSE=${PAUSE:-20}
+LIMIT_WAIT=${LIMIT_WAIT:-1800}        # seconds to wait when Claude is rate/usage limited
+MAX_LIMIT_WAITS=${MAX_LIMIT_WAITS:-16}  # 16 x 30 min = give up after ~8 h
 LOGDIR=.agent/logs
 mkdir -p "$LOGDIR" .agent/tmp
 LOG=$LOGDIR/loop.log
@@ -52,7 +55,7 @@ export TELEGRAM_BOT_TOKEN="" TELEGRAM_CHAT_ID="" TELEGRAM_CHAT_ID_EUROPE="" \
        TELEGRAM_THREAD_ID_EUROPE="" TELEGRAM_ADMIN_CHAT_ID=""
 
 log "loop start on $(git rev-parse --short HEAD); open tasks: $(open_tasks)"
-no_progress=0; failures=0
+no_progress=0; failures=0; limit_waits=0
 
 for ((i = 1; i <= MAX_ITER; i++)); do
   [[ -f .agent/STOP ]] && { notify "Stopped by .agent/STOP after $((i-1)) iterations"; rm -f .agent/STOP; exit 0; }
@@ -75,9 +78,37 @@ for ((i = 1; i <= MAX_ITER; i++)); do
         --output-format stream-json --verbose)
   [[ -n "${MODEL:-}" ]] && args+=(--model "$MODEL")
 
+  started=$(date +%s)
   if [[ -n "$TIMEOUT_BIN" ]]; then "$TIMEOUT_BIN" "$ITER_TIMEOUT" claude "${args[@]}" >"$ilog" 2>&1; rc=$?
   else claude "${args[@]}" >"$ilog" 2>&1; rc=$?; fi
-  log "iteration $i exit $rc; log $ilog"
+  took=$(( $(date +%s) - started ))
+  log "iteration $i exit $rc after ${took}s; log $ilog"
+
+  if (( rc != 0 )); then
+    # what Claude Code said: the final "result" event, or the last non-JSON line
+    why=$( (grep '"type":"result"' "$ilog" | tail -1 | python3 -c 'import sys,json
+try: d=json.loads(sys.stdin.read()); print(d.get("result") or d.get("subtype") or "")
+except Exception: pass') 2>/dev/null)
+    [[ -z "$why" ]] && why=$(grep -v '^{' "$ilog" | grep -v '^[[:space:]]*$' | tail -1)
+    why=$(printf '%s' "$why" | tr '\n' ' ' | cut -c1-200)
+    log "reason: ${why:-unknown}"
+    if printf '%s' "$why" | grep -qiE 'log ?in|logged out|authenticat|unauthori[sz]ed|invalid api key|oauth'; then
+      notify "Claude Code is not logged in ($why). Run 'claude' once, log in, then restart the loop."; exit 1
+    fi
+    # usage limit / rate limit / overload, or anything that dies within 2 minutes: wait, don't count it
+    if printf '%s' "$why" | grep -qiE 'limit|resets|rate|overload|429|529|capacity|credit|quota' || (( took < 120 )); then
+      limit_waits=$((limit_waits + 1))
+      if (( limit_waits > MAX_LIMIT_WAITS )); then
+        notify "Still unavailable after $MAX_LIMIT_WAITS waits ($why); stopping. Last log: $ilog"; exit 1
+      fi
+      (( limit_waits == 1 )) && notify "Paused: ${why:-Claude Code exited early}. Retrying every $((LIMIT_WAIT / 60)) min."
+      [[ -n "$(git status --porcelain)" ]] && git stash push -u -m "loop iter $i leftovers" >/dev/null 2>&1 \
+        && log "stashed leftovers of iteration $i (git stash list)"
+      log "waiting ${LIMIT_WAIT}s before retrying (wait $limit_waits/$MAX_LIMIT_WAITS)"
+      sleep "$LIMIT_WAIT"; i=$((i - 1)); continue
+    fi
+  fi
+  limit_waits=0
 
   # leave the tree clean for the next iteration even if this one crashed mid-way
   if [[ -n "$(git status --porcelain)" ]]; then
