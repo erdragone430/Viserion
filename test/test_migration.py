@@ -12,7 +12,7 @@ import sqlite3
 import tempfile
 from unittest.mock import patch
 
-os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 
 from sqlalchemy import create_engine
 

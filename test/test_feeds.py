@@ -10,8 +10,8 @@ import os
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
-os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-token")
+os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+os.environ["TELEGRAM_BOT_TOKEN"] = "test-token"
 os.environ["TELEGRAM_CHAT_ID"] = "111"
 os.environ.pop("TELEGRAM_CHAT_ID_EUROPE", None)
 os.environ.pop("TELEGRAM_THREAD_ID_EUROPE", None)
