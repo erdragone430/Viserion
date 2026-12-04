@@ -18,3 +18,12 @@ GitHub when the loop was created: T01 handles both.
 - Run tests with .venv/bin/python (there's no `python` on PATH outside the venv). The whole suite is green.
 - Guard hook: a Bash call that has a "+" anywhere and also uploads to the remote counts as a force push and is
   blocked. Upload to the remote in its own Bash call.
+
+## 2026-12-04T17:25Z T02
+- Full discovery over all 157 registry entries (~70 min, 8 workers, browser fallback on). Registry backed up first
+  to .agent/tmp/europe_tech.json.bak-20261204T151014 (gitignored).
+- Result: 77 verified, 4 unverified, 70 custom_needed, 5 failed, 1 covered. Tier 1+2: 55/104 (52%) with a built adapter.
+- Report now has a per-tier status table (verified/unverified/custom_needed/failed), tested in test_discover.
+  docs/ats_report.md is the committed copy. Suite green.
+- Workday 429s: Salesforce, State Street stay unverified. I didn't add a new task because T18 already re-verifies them
+  (named in T18 now). Tiny boards flagged: JetBrains, Mako, Quadrature (3 jobs each), Polars (1): probably the wrong board.

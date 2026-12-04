@@ -32,7 +32,8 @@ Background for all tasks: README.md, the status note at the end of this file,
     fails; Personio's .com domain is tried; dead hosts (DNS/connect failure) are
     skipped; boards with fewer than 5 jobs are flagged.
 
-- [ ] T02 Full discovery run and ATS report
+- [x] T02 Full discovery run and ATS report
+  - done: SHA 77 verified / 4 unverified / 70 custom_needed / 5 failed; tier 1+2 55/104 (52%); docs/ats_report.md
   - Run scripts/discover_ats.py over all companies in targets/europe_tech.json
     (create it from the example if missing ONLY if a full company list exists
     somewhere in the repo or targets/; otherwise mark blocked: the 157-company list
@@ -131,7 +132,8 @@ updated (status verified) for the companies it covers. Respect robots.txt.
 - [ ] T16 Taleo adapter (Société Générale)
 - [ ] T17 Meta (Playwright, last). If Playwright cannot run headless here, mark blocked.
 - [ ] T18 Re-run discovery for everything still unverified or failed (incl. Workday
-  tenants that were rate-limited in T02); update docs/ats_report.md with the final
+  tenants that were rate-limited in T02: Salesforce, State Street;
+  BlackRock unverified with 248 jobs: confirm its site); update docs/ats_report.md with the final
   coverage numbers (best effort, reported; target 75% of tier 1+2).
 
 ## Stage D: finish

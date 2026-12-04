@@ -507,6 +507,13 @@ def report(companies: list[dict]) -> str:
            f"{len(rows)} companies (+{len(companies) - len(rows)} covered by another entry).", "",
            "| status | count |", "|---|---|", *[f"| {k} | {v} |" for k, v in by_status.most_common()], "",
            "| ATS (verified + unverified) | count |", "|---|---|", *[f"| {k} | {v} |" for k, v in by_ats.most_common()], ""]
+    statuses = ("verified", "unverified", "custom_needed", "failed")
+    out += ["| tier | " + " | ".join(statuses) + " | other |", "|---|" + "---|" * (len(statuses) + 1)]
+    for tier in (1, 2, 3):
+        n = Counter(c.get("status") for c in rows if c["tier"] == tier)
+        out.append(f"| {tier} | " + " | ".join(str(n[s]) for s in statuses) +
+                   f" | {sum(n.values()) - sum(n[s] for s in statuses)} |")
+    out.append("")
     for tier in (1, 2, 3):
         t = [c for c in rows if c["tier"] == tier]
         ok = [c for c in t if c.get("status") == "verified" and c.get("ats") in ADAPTERS]

@@ -91,6 +91,7 @@ def discovery_fixes() -> None:
     rep = da.report(rows)
     flagged = rep.split("tiny board")[1].split("##")[0]
     assert "Tiny" in flagged and "Big" not in flagged, rep
+    assert "| 1 | 2 | 0 | 0 | 0 | 0 |" in rep, rep  # per-tier status table
 
     # browser fallback: hard timeout (kills a hung child fast) and crash-proof
     notes = []
