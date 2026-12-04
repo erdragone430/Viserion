@@ -6,6 +6,10 @@ from scrapers.classify import classify, role_family, seniority
 
 # (title, description, seniority, role_family)
 CASES = [
+    # contract type stated by the adapter (Société Générale) when the title says nothing
+    ("Data Scientist – DataLab Inspection et Audit", "Contract: Internship\nVous rejoindrez l'équipe.", "intern", "data_ml"),
+    ("V.I.E. Sales Analyst", "Contract: International Volunteer Program\n", "graduate", "finance_business"),
+    ("Analyste ESG", "Contract: Permanent contract\n", "unknown", "other"),
     # English
     ("Software Engineering Intern (Summer 2027)", None, "intern", "software"),
     ("Quantitative Research Internship - London", None, "intern", "quant"),

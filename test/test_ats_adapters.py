@@ -29,10 +29,11 @@ class Resp:
 class FakeSession:
     """Serves the given responses in order and records (method, url, params/json) per call."""
     def __init__(self, *responses):
-        self.responses, self.calls = list(responses), []
+        self.responses, self.calls, self.headers = list(responses), [], []
 
     def request(self, method, url, **kw):
         self.calls.append((method, url, kw.get("params") or kw.get("json")))
+        self.headers.append(kw.get("headers"))
         return self.responses.pop(0)
 
     get = lambda self, url, **kw: self.request("GET", url, **kw)
@@ -322,9 +323,36 @@ def demo() -> None:
                 page_size=2)
     assert len(ps) == 2 and a.incomplete
 
+    # Société Générale: search page (csrf + API base) -> token -> proxied search pages; en wins over fr duplicates
+    a = ats.SgCareers("societe_generale", host="careers.example.com")
+    fake = FakeSession(html_page("sgcareers/search.html"), load("sgcareers/token.json"),
+                       load("sgcareers/page1.json"), load("sgcareers/page2.json"))
+    a.page_size = 3
+    with patch.object(ats, "session", lambda: fake):
+        ps = a.run()
+    site = "https://careers.example.com"
+    assert [c[:2] for c in fake.calls] == [("GET", site + "/en/search"), ("GET", site + "/sg-careers-offers/get-token"),
+                                           ("POST", site + "/search-proxy.php"), ("POST", site + "/search-proxy.php")]
+    assert fake.headers[1]["X-CSRF-Token"] == "csrf-abc"
+    assert fake.headers[2] == {"X-Proxy-URL": "https://api.example.com/search/v1/search-profile",
+                               "Authorization-API": "Bearer tok-123"}
+    assert [(c[2]["query"]["skipFrom"], c[2]["query"]["skipCount"]) for c in fake.calls[2:]] == [(0, 3), (3, 3)]
+    assert [p.external_id for p in ps] == ["101", "26000J08", "202"] and not a.incomplete
+    assert ps[0].title == "Data Scientist – DataLab Inspection and Audit" and ps[0].url.endswith("-101-en")
+    assert ps[0].description == "Contract: Internship\nYou will join the DataLab & Audit team."
+    assert ps[0].posted_at.isoformat() == "2026-12-04T13:00:00+00:00" and ps[2].posted_at is None
+    assert ps[0].department == "Data" and ps[2].locations == ["Warsaw, Poland"]
+    assert [classify(p)["country"] for p in ps] == ["FR", None, "PL"]
+    assert [classify(p)["seniority"] for p in ps] == ["intern", "experienced", "graduate"]  # 101/202 via contract
+    # a failing later page keeps what was fetched
+    ps, _ = run(ats.SgCareers("societe_generale", host="careers.example.com"), html_page("sgcareers/search.html"),
+                load("sgcareers/token.json"), load("sgcareers/page1.json"), Resp(error=RuntimeError("503")), page_size=3)
+    assert len(ps) == 2
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
                                  "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
-                                 "talentbrew", "goldman", "bofa", "successfactors", "jobshop", "beesite"}
+                                 "talentbrew", "goldman", "bofa", "successfactors", "jobshop", "beesite",
+                                 "sgcareers"}
     print("ok")
 
 

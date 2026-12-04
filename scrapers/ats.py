@@ -1047,7 +1047,69 @@ class Beesite(AtsAdapter):
         return list(out.values())
 
 
+class SgCareers(AtsAdapter):
+    """ids: host (Société Générale's Drupal careers site, "careers.societegenerale.com").
+
+    The registry said "taleo": socgen.taleo.net/careersection/... only redirects to the careers site, and
+    the apply links go to Oracle Recruiting (site CX_1, but only ~200 of the ~1000 jobs are there). The site's
+    own search is the complete list. robots.txt disallows /search/ and /search? only. Verified 2026-12-04:
+    GET /en/search (session cookie + drupalSettings {csrfToken, quantum.base_url}),
+    GET /sg-careers-offers/get-token (X-CSRF-Token) -> {token},
+    POST /search-proxy.php (X-Proxy-URL: {base_url}/search-profile, Authorization-API: Bearer token) with the
+    page's own query (profile ces_profile_sgcareers, sourcestr6 = job, skipCount/skipFrom) ->
+    Result.Docs[{sourcestr4 (offer id), title, url1, sourcestr7 "City, Country", sourcestr8 contract type,
+    sourcestr10 family, sourcevarchar2 html description, sourcedatetime1}], TotalCount 1056 (940 unique offers:
+    some exist in both en and fr; en wins). The contract type ("Internship", "Trainee") goes into the
+    description as "Contract: X", which classify reads when the (often French) title says nothing.
+    """
+    ats = "sgcareers"
+    page_size = 1000
+
+    def fetch_raw(self) -> Any:
+        site = f"https://{self.ids['host']}"
+        page = session().get(f"{site}/en/search")
+        page.raise_for_status()
+        settings = json.loads(re.search(r'data-drupal-selector="drupal-settings-json">(.*?)</script>',
+                                        page.text, re.S).group(1))
+        token = self._json("GET", f"{site}/sg-careers-offers/get-token", headers={
+            "X-Requested-With": "XMLHttpRequest", "X-CSRF-Token": settings["csrfToken"]})["token"]
+        headers = {"X-Proxy-URL": settings["quantum"]["base_url"] + "/search-profile",
+                   "Authorization-API": f"Bearer {token}"}
+        docs, pages = [], 0
+        while not self._cap(pages):
+            body = {"profile": "ces_profile_sgcareers", "lang": "en", "responseType": "SearchResult", "query": {
+                "advanced": [{"type": "simple", "name": "sourcestr6", "op": "eq", "value": "job"}],
+                "skipCount": self.page_size, "skipFrom": len(docs), "sort": "sourcedatetime1.desc"}}
+            try:
+                data = self._json("POST", f"{site}/search-proxy.php", json=body, headers=headers)
+            except Exception as exc:
+                self._partial(exc, len(docs))
+                break
+            batch = (data.get("Result") or {}).get("Docs") or []
+            docs.extend(batch)
+            pages += 1
+            if not batch or len(docs) >= int(data.get("TotalCount") or 0):
+                break
+        return docs
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = {}
+        for d in sorted(raw, key=lambda d: not (d.get("url1") or "").endswith("-en")):  # en first, then fr
+            job_id = d.get("sourcestr4")
+            if not job_id or job_id in out:
+                continue
+            posted = _iso(d.get("sourcedatetime1"))
+            contract = d.get("sourcestr8")
+            text = _text(d.get("sourcevarchar2"))
+            out[job_id] = self._posting(
+                external_id=job_id, title=html.unescape(d.get("title") or "").strip(), url=d.get("url1"),
+                locations=[d.get("sourcestr7")], department=d.get("sourcestr10") or None,
+                posted_at=posted and posted.replace(tzinfo=timezone.utc),
+                description=(f"Contract: {contract}\n" if contract else "") + text[:2000] or None)
+        return list(out.values())
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
-    Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop, Beesite,
+    Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop, Beesite, SgCareers,
 )}

@@ -47,8 +47,9 @@ _YEARS = re.compile(r"(\d{1,2})\s*(?:\+|-\s*\d+)?\s*(?:years?|yrs|jahre\w*|ans|a
 _DESC = [
     ("working_student", _WORKING_STUDENT),
     ("intern", _rx(r"(?:this|our|the|your|during the|\d+[- ]months?) (?:internship|praktikum)", r"pflichtpraktikum",
-                   r"praktikumsdauer", r"internship (?:duration|period|start)")),
-    ("graduate", _rx(r"graduate (?:programme|program|scheme)", r"new grads?", r"trainee ?program\w*")),
+                   r"praktikumsdauer", r"internship (?:duration|period|start)", r"contract: internship")),
+    ("graduate", _rx(r"graduate (?:programme|program|scheme)", r"new grads?", r"trainee ?program\w*",
+                     r"contract: (?:trainee|apprenticeship|international volunteer program)")),
     ("junior", _rx(r"entry[- ]level", r"berufseinsteiger\w*")),
 ]
 
