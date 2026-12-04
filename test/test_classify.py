@@ -12,6 +12,8 @@ CASES = [
     ("Summer Analyst 2027 - Global Markets", None, "intern", "finance_business"),
     ("Summer Associate - Investment Banking", None, "intern", "finance_business"),
     ("Off-Cycle Internship, Equities Technology", None, "intern", "finance_business"),
+    ("2027 | EMEA | London | FICC & Equities (Sales & Trading) | Seasonal/OffCycle", None, "intern", "quant"),
+    ("2027 | EMEA | Frankfurt | Engineering | New Analyst", None, "graduate", "finance_business"),
     ("Spring Week 2027 - Technology", None, "intern", "other"),
     ("Industrial Placement - Embedded Software", None, "placement", "hardware_embedded"),
     ("Year in Industry: Data Science", None, "placement", "data_ml"),
@@ -106,6 +108,11 @@ def demo() -> None:
     p = JobPosting("acme", "2", "Intern", "Remote, Paris, France", None, remote=False)
     assert classify(p)["remote"] is False and classify(p)["country"] == "FR"
     assert classify(JobPosting("acme", "3", "Intern", None, None))["country"] is None
+    # a European country name inside a non-European place name is not Europe
+    p = JobPosting("acme", "4", "Banker", None, None, locations=["North Wales, United States", "New England, US"])
+    assert classify(p)["country"] is None
+    p = JobPosting("acme", "5", "Intern", "London, United Kingdom / New York, United States", None)
+    assert classify(p)["country"] == "GB"
 
     clear = lambda title, desc=None, entry=None: classify(JobPosting("a", "x", title, None, None, description=desc), entry)[
         "requires_clearance"]

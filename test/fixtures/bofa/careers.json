@@ -1,0 +1,9 @@
+{"totalMatches": 2, "jobsList": [
+  {"jobRequisitionId": "26000001", "postingTitle": "Cyber Security Analyst", "city": "Chester", "country": "United Kingdom",
+   "additionalLocationsList": "1 Example Way, Belfast, , United Kingdom; Some Park, Building 5, Dublin, , Ireland; ",
+   "lob": "Global Technology", "postedDate": "12/04/2026",
+   "jcrURL": "/en-us/job-detail/26000001/cyber-security-analyst-multiple-locations", "jobDescriptionExternal": null},
+  {"jobRequisitionId": "26000002", "postingTitle": "Relationship Banker", "city": "Allentown", "country": "United States",
+   "additionalLocationsList": "1 Main St, North Wales, PA, United States; ", "lob": "", "postedDate": "",
+   "jcrURL": "/en-us/job-detail/26000002/relationship-banker-allentown", "jobDescriptionExternal": null}
+]}

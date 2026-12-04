@@ -84,6 +84,8 @@ def locate(text: str | None) -> tuple[str | None, str | None]:
     if not segs:
         return None, None
     iso = europe_country(text)
+    if iso and _NOT_EUROPE.fullmatch(segs[-1]) and not any(s.lower() in _NAME_TO_ISO for s in segs):
+        return None, None  # a country name inside a place name: "North Wales, United States"
     if not iso and len(segs[-1]) == 2 and segs[-1].upper() in EUROPE:
         iso = segs[-1].upper()
     if not iso:

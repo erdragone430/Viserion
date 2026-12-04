@@ -221,9 +221,43 @@ def demo() -> None:
     ps, _ = run(a, page("uk1"), page("uk2"), Resp(error=RuntimeError("503")))
     assert len(ps) == 3 and a.incomplete
 
+    # Goldman Sachs higher.gs.com GraphQL: 0-based pages, LOCATION country filter, /roles/<sourceId>
+    gs = ats.GoldmanHigher("goldman_sachs", countries=["United Kingdom", "France"])
+    ps, calls = run(gs, load("goldman/page1.json"), load("goldman/page2.json"), page_size=2)
+    q = [c[2]["variables"]["searchQueryInput"] for c in calls]
+    assert [c[1] for c in calls] == ["https://api-higher.gs.com/gateway/api/v1/graphql"] * 2 and gs.region_prefiltered
+    assert [x["page"]["pageNumber"] for x in q] == [0, 1] and q[0]["filters"] == [{"filterCategoryType": "LOCATION",
+        "filters": [{"filter": "United Kingdom", "subFilters": []}, {"filter": "France", "subFilters": []}]}]
+    assert [p.external_id for p in ps] == ["100001", "100002", "100003"]
+    assert ps[0].title == "2027 | EMEA | London | Engineering | New Analyst" and ps[0].url == "https://higher.gs.com/roles/100001"
+    assert [p.locations for p in ps] == [["London, United Kingdom"], ["Warsaw, Poland", "Frankfurt, Germany"], ["France"]]
+    assert [p.department for p in ps] == ["Engineering", None, "Global Banking & Markets"]
+    assert [classify(p)["country"] for p in ps] == ["GB", "PL, DE", "FR"]
+    assert [classify(p)["seniority"] for p in ps] == ["graduate", "experienced", "intern"]
+    assert not ats.GoldmanHigher("goldman_sachs").region_prefiltered
+
+    # Bank of America servlets: rows is the end index; careers + campus merged; additional locations
+    ps, calls = run(ats.BofaCareers("bank_of_america"), load("bofa/careers.json"), load("bofa/campus.json"))
+    assert [(c[1].rsplit("/", 1)[1], c[2]) for c in calls] == [
+        ("jobssearchservlet", {"search": "getAllJobs", "start": 0, "rows": 3000}),
+        ("campusjobssearchservlet", {"search": "getAllJobs", "start": 0, "rows": 3000})], calls
+    assert [p.external_id for p in ps] == ["26000001", "26000002", "15001"]
+    assert ps[0].locations == ["Chester, United Kingdom", "Belfast, United Kingdom", "Dublin, Ireland"], ps[0].locations
+    assert ps[2].url == "https://careers.bankofamerica.com/en-us/students/job-detail/15001/emea-global-technology-2027-apprentice-london"
+    assert ps[0].posted_at.isoformat() == "2026-12-04T00:00:00+00:00" and ps[1].posted_at is None
+    assert ps[2].description == "Join our apprenticeship & learn." and ps[0].description is None
+    assert [p.department for p in ps] == ["Global Technology", None, "Global Technology"]
+    assert [classify(p)["country"] for p in ps] == ["GB, IE", None, "GB"]
+    assert [classify(p)["seniority"] for p in ps] == ["unknown", "unknown", "graduate"]
+    # paging: a full page asks for the next window (start = previous end)
+    b = ats.BofaCareers("bank_of_america", servlets=["jobssearchservlet"])
+    first = json.loads((FIX / "bofa/careers.json").read_text()) | {"totalMatches": 3}
+    ps, calls = run(b, Resp(first), Resp({"totalMatches": 3, "jobsList": []}), page_size=2)
+    assert [c[2]["start"] for c in calls] == [0, 2] and [c[2]["rows"] for c in calls] == [2, 4] and len(ps) == 2
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
                                  "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
-                                 "talentbrew"}
+                                 "talentbrew", "goldman", "bofa"}
     print("ok")
 
 

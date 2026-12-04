@@ -741,7 +741,119 @@ class TalentBrew(AtsAdapter):
                               department=j["department"] or None) for job_id, j in jobs.items()]
 
 
+class GoldmanHigher(AtsAdapter):
+    """ids: countries (optional list of country names as the site spells them, e.g. "United Kingdom").
+
+    Goldman Sachs' own careers site higher.gs.com (registry said "avature": that is only their sandbox/
+    referral domain, not the public board). higher.gs.com robots allows only /roles/ (the role pages we
+    link to); the API host has no robots.txt (404 = allowed). Verified 2026-12-04:
+    POST https://api-higher.gs.com/gateway/api/v1/graphql roleSearch(searchQueryInput{page{pageSize,
+    pageNumber (0-based)}, experiences [CAMPUS, EARLY_CAREER, PROFESSIONAL], filters [{filterCategoryType
+    LOCATION, filters [{filter: country}]}], searchTerm}) -> {totalCount, items[{jobTitle, division,
+    locations[{city, state, country}], externalSource{sourceId}}]}. 939 roles worldwide, 139 for UK+DE.
+    No usable posting date (campus startDate is the index time), so posted_at stays empty.
+    """
+    ats = "goldman"
+    page_size = 100
+    URL = "https://api-higher.gs.com/gateway/api/v1/graphql"
+    QUERY = ("query GetRoles($searchQueryInput: RoleSearchQueryInput!) { roleSearch(searchQueryInput: "
+             "$searchQueryInput) { totalCount items { jobTitle division locations { city country } "
+             "externalSource { sourceId } } } }")
+
+    @property
+    def region_prefiltered(self) -> bool:
+        return bool(self.ids.get("countries"))
+
+    def fetch_raw(self) -> Any:
+        countries = self.ids.get("countries")
+        filters = [{"filterCategoryType": "LOCATION", "filters": [{"filter": c, "subFilters": []} for c in countries]}] \
+            if countries else []
+        roles, page = [], 0
+        while not self._cap(page):
+            query = {"page": {"pageSize": self.page_size, "pageNumber": page}, "filters": filters, "searchTerm": "",
+                     "experiences": ["CAMPUS", "EARLY_CAREER", "PROFESSIONAL"]}
+            try:
+                data = self._json("POST", self.URL, json={"query": self.QUERY,
+                                                          "variables": {"searchQueryInput": query}})["data"]["roleSearch"]
+            except Exception as exc:
+                self._partial(exc, len(roles))
+                break
+            batch = data.get("items") or []
+            roles.extend(batch)
+            if len(batch) < self.page_size or len(roles) >= (data.get("totalCount") or 0):
+                break
+            page += 1
+        return roles
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = {}
+        for r in raw:
+            rid = str(r["externalSource"]["sourceId"])
+            out[rid] = self._posting(
+                external_id=rid,
+                title=re.sub(r"\s+", " ", r.get("jobTitle") or "").strip(),
+                locations=[", ".join(filter(None, [loc.get("city"), loc.get("country")])) for loc in r.get("locations") or []],
+                url=f"https://higher.gs.com/roles/{rid}",
+                department=r.get("division") or None,
+            )
+        return list(out.values())
+
+
+class BofaCareers(AtsAdapter):
+    """ids: none (servlets optional, default careers + campus).
+
+    Bank of America's own careers site (registry said "avature": bac.avature.net only appears in its
+    link whitelist; applications go to Workday ghr.wd1, campus to Oleeo tal.net). robots.txt Allow: /.
+    Verified 2026-12-04: GET https://careers.bankofamerica.com/services/{servlet}?search=getAllJobs
+    &start=N&rows=M, where rows is the END index, not a page size (start=10&rows=10 is empty);
+    -> {totalMatches, jobsList[{jobRequisitionId, postingTitle, city, country, additionalLocationsList
+    "addr, City, state, Country; ...", lob, postedDate MM/DD/YYYY, jcrURL, jobDescriptionExternal
+    (campus only)}]}. jobssearchservlet 2059 jobs in one request (~2 s), campusjobssearchservlet 26.
+    The country= parameter is ignored by the servlet, so Europe scoping is the classifier's.
+    """
+    ats = "bofa"
+    page_size = 3000
+    HOST = "https://careers.bankofamerica.com"
+
+    def fetch_raw(self) -> Any:
+        jobs = []
+        for servlet in self.ids.get("servlets") or ["jobssearchservlet", "campusjobssearchservlet"]:
+            start = 0
+            while not self._cap(start // self.page_size):
+                try:
+                    data = self._json("GET", f"{self.HOST}/services/{servlet}",
+                                      params={"search": "getAllJobs", "start": start, "rows": start + self.page_size})
+                except Exception as exc:
+                    self._partial(exc, len(jobs))
+                    break
+                batch = data.get("jobsList") or []
+                jobs.extend(batch)
+                start += self.page_size
+                if len(batch) < self.page_size or start >= (data.get("totalMatches") or 0):
+                    break
+        return jobs
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = {}
+        for j in raw:
+            extra = [p.split(",") for p in (j.get("additionalLocationsList") or "").split(";") if p.strip()]
+            date = j.get("postedDate") or ""
+            text = _text(j.get("jobDescriptionExternal"))
+            out[str(j["jobRequisitionId"])] = self._posting(
+                external_id=str(j["jobRequisitionId"]),
+                title=(j.get("postingTitle") or "").strip(),
+                locations=[", ".join(filter(None, [j.get("city"), j.get("country")]))]
+                + [", ".join(filter(None, [p[-3].strip(), p[-1].strip()])) for p in extra if len(p) >= 3],
+                url=f"{self.HOST}{j['jcrURL']}" if j.get("jcrURL") else j.get("externalUrl"),
+                department=j.get("lob") or None,
+                posted_at=datetime.strptime(date, "%m/%d/%Y").replace(tzinfo=timezone.utc)
+                if re.fullmatch(r"\d\d/\d\d/\d{4}", date) else None,
+                description=text[:2000] or None,
+            )
+        return list(out.values())
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
-    Teamtailor, IbmCareers, Icims, TalentBrew,
+    Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers,
 )}

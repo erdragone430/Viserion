@@ -1,0 +1,9 @@
+{"data": {"roleSearch": {"totalCount": 3, "items": [
+  {"roleId": "100001_GS_CAMPUS", "corporateTitle": "Analyst", "jobTitle": "2027 | EMEA | London | Engineering |  New Analyst",
+   "division": "Engineering", "locations": [{"primary": true, "state": "Greater London, England", "country": "United Kingdom", "city": "London"}],
+   "externalSource": {"sourceId": "100001"}},
+  {"roleId": "100002_GS_MID_CAREER", "corporateTitle": "Vice President", "jobTitle": "Risk, Credit Risk, Vice President, Warsaw / Frankfurt",
+   "division": "", "locations": [{"primary": true, "state": null, "country": "Poland", "city": "Warsaw"},
+                                  {"primary": false, "state": "Hessen", "country": "Germany", "city": "Frankfurt"}],
+   "externalSource": {"sourceId": "100002"}}
+]}}}

@@ -154,3 +154,17 @@ GitHub when the loop was created: T01 handles both.
 - Decision: discover_ats SUPPORTED excludes "icims" (its signature only finds the blocked classic portal, no ids), so the
   3 entries are verified + locked by hand. classify: "Experienced Hire" now = experienced (SIG suffix; was unknown).
 - Registry backup .agent/tmp/europe_tech.before_T12.json. Whole suite green; europe dry run --company booking_com OK.
+
+## 2026-12-04T23:45Z T13
+- Neither company has a public Avature board (avature.net was only a sandbox/whitelist domain), so two
+  per-company adapters in scrapers/ats.py:
+  * GoldmanHigher (ats "goldman", ids countries): POST api-higher.gs.com/gateway/api/v1/graphql roleSearch, all 3
+    experiences in one query, LOCATION country filter (= geo.EUROPE names) -> region_prefiltered; url higher.gs.com/roles/<id>
+    (robots allows only /roles/ there; the API host has no robots.txt = allowed). Live 224, dry run kept 154.
+  * BofaCareers (ats "bofa"): GET careers.bankofamerica.com/services/{jobssearchservlet,campusjobssearchservlet}
+    (robots Allow /); `rows` is the END index, one request returns all 2059 (+26 campus). Live 2085, dry run kept 56.
+    Its Workday tenant (ghr.wd1, site Lateral-US) answered 429 at once, so I stopped probing Workday this iteration.
+- classify: "New Analyst" (GS graduate programme) = graduate; "OffCycle" (no separator) = intern.
+- geo.locate: a country name inside a non-European place ("North Wales, United States", "New England, US") is no
+  longer Europe (only when the last segment is a non-European country and no segment is a bare European country).
+- Registry: both entries verified + locked (backup .agent/tmp/europe_tech.before_T13.json). Whole suite green.
