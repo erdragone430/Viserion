@@ -150,7 +150,7 @@ updated (status verified) for the companies it covers. Respect robots.txt.
   tenants that were rate-limited in T02: Salesforce, State Street;
   BlackRock unverified with 248 jobs: confirm its site); update docs/ats_report.md with the final
   coverage numbers (best effort, reported; target 75% of tier 1+2).
-  - done: SHA Salesforce/State Street/BlackRock verified (workday, locked); Qube, Da Vinci, BNP, BMW, Google still failed; tier 1+2 68/104 (65%), registry loads 94
+  - done: d207837 Salesforce/State Street/BlackRock verified (workday, locked); Qube, Da Vinci, BNP, BMW, Google still failed; tier 1+2 68/104 (65%), registry loads 94
 
 ## Stage D: finish
 
