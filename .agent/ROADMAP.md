@@ -166,8 +166,9 @@ updated (status verified) for the companies it covers. Respect robots.txt.
     deploy + rollback, scheduling.
   - docs/FINAL_REPORT.md: what was built, coverage table, known gaps, open risks
     (incl. the robots.txt finding below), and the exact deploy steps for the owner.
-- [ ] T22 Final verification: full test suite; T07's live dry runs again; Munich identity
+- [x] T22 Final verification: full test suite; T07's live dry runs again; Munich identity
   check again; then write .agent/DONE with a 10-line summary.
+  - done: suite green; munich main 689 = branch 689 (diff empty); europe 94 scrapers, 93 ran, 5905 kept; blackrock 429; .agent/DONE written
 
 ---
 

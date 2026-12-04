@@ -40,8 +40,11 @@ loop, tasks T01–T21 in `.agent/ROADMAP.md`, log in `.agent/JOURNAL.md`.
 | **1+2** | **104** | **68 (65 %)** | 33 | 3 |
 
 Target was 75 % of tier 1+2 (best effort): **missed by ~10 points**. The registry
-loads 94 scrapers. Live dry run (T07): Munich 639 postings, identical set of
-(company, external_id) on `main` and on this branch; europe_tech 0 crashes.
+loads 94 scrapers. Final live dry run (T22, 2026-12-04): Munich 689 postings, identical set of
+(company, external_id) on `main` and on this branch (T07: 639, also identical); europe_tech
+94 scrapers, 93 ran, 28 750 fetched, 5 905 kept (1 293 notify / 4 612 store). BlackRock failed
+and Salesforce/State Street stopped early, all on Workday 429 (per-IP rate limit late in the run,
+not adapter bugs; State Street's 40 partial postings had none in Europe).
 
 ## Known gaps
 

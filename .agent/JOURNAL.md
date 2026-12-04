@@ -254,3 +254,13 @@ GitHub when the loop was created: T01 handles both.
   risks (Meta ToS, Munich Google/Infineon robots, Workday limits, fragile custom APIs, gitignored registry, one-way
   migration), 10 deploy steps for the owner. Docs only; whole suite green.
 - T22 should refresh the Munich/europe dry-run counts in FINAL_REPORT.md ("Coverage" paragraph cites T07's 639).
+
+## 2026-12-04T22:30Z T22
+- Whole suite green (.venv/bin/python, all 11 test files).
+- Munich identity: main worktree (/tmp/viserion_main, T07 harness .agent/tmp/t22/main_ids.py) vs branch
+  `--dry-run --feed munich`: 689 = 689 (company, external_id), diff empty. MAN works again (500 in T07), continental 0 on both.
+  Gotcha: a fresh worktree lacks the gitignored targets/*.json -> main's SCRAPERS is empty; copy the Munich ones in first.
+- europe_tech dry run: 94 scrapers, 93 ran, 28750 fetched / 5905 kept (1293 notify, 4612 store). 0 kept: jetbrains, miro
+  (genuine, as T07), state_street (429 after 40 postings). BlackRock failed on 429 and Salesforce was partial (159): Workday
+  per-IP rate limit late in the run, not adapter bugs; left as is (runtime marks them incomplete/failed, health alerts at 3).
+- docs/FINAL_REPORT.md coverage paragraph refreshed with these counts. .agent/DONE written. Logs in .agent/tmp/t22 (untracked).
