@@ -144,7 +144,8 @@ updated (status verified) for the companies it covers. Respect robots.txt.
   - done: d625dda ats.Beesite (api-deutschebank.beesite.de /search 1849 + /graduatesearch 67); dry run kept 1155/1916; registry loads 90
 - [x] T16 Taleo adapter (Société Générale)
   - done: 1d39d52 Taleo only redirects: ats.SgCareers (careers site Quantum search via token + proxy, 1056 docs = 994 offers); dry run kept 497; registry loads 91
-- [ ] T17 Meta (Playwright, last). If Playwright cannot run headless here, mark blocked.
+- [!] T17 Meta (Playwright, last). If Playwright cannot run headless here, mark blocked.
+  - blocked: metacareers.com/robots.txt opens with "Collection of data on Facebook through automated means is prohibited unless you have express written permission" (facebook.com/apps/site_scraping_tos_terms.php). Paths (/jobs, /graphql, /jobsearch/sitemap.xml) aren't disallowed and headless Playwright works here, but scraping against an explicit ToS ban is an owner decision. Unblock: owner confirms permission/accepts it; then build ats.Meta (sitemap /jobsearch/sitemap.xml or the page's graphql all_jobs, Europe filter), Munich scrapers/companies/meta.py untouched (D1).
 - [ ] T18 Re-run discovery for everything still unverified or failed (incl. Workday
   tenants that were rate-limited in T02: Salesforce, State Street;
   BlackRock unverified with 248 jobs: confirm its site); update docs/ats_report.md with the final

@@ -204,3 +204,11 @@ GitHub when the loop was created: T01 handles both.
   -> graduate (only reached when the title says nothing; ~50 French internship titles like "Data Scientist – DataLab").
 - Registry societe_generale verified + locked (backup .agent/tmp/europe_tech.before_T16.json); loads 91. Whole suite green.
 - Not done: 13 Monaco jobs are outside geo.EUROPE (scope EU27+UK+CH+NO+IS+LI+RS) and get dropped; add MC there if wanted.
+
+## 2026-12-04T20:50Z T17
+- Blocked, no code. Headless Playwright works locally (chromium launch + set_content ok), so that is not the blocker.
+- metacareers.com/robots.txt: User-agent * only disallows /ajax/, /intern/, /*.php, /*cursor= etc. (/jobs and /graphql allowed), but
+  the file opens with Meta's notice that automated data collection is prohibited without express written permission. Did not
+  scrape against that; listed as an owner decision (also for FINAL_REPORT.md known gaps / open risks).
+- If unblocked: /jobsearch/sitemap.xml is the cheapest source (no browser); otherwise the graphql all_jobs capture the Munich
+  scraper uses (data.job_search_with_featured_jobs_v2.all_jobs). Registry meta stays custom_needed.
