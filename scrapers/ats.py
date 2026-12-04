@@ -507,6 +507,36 @@ class Personio(AtsAdapter):
         return out
 
 
+class Workable(AtsAdapter):
+    """ids: account.
+
+    Verified 2026-12-04 (robots.txt allows /): GET apply.workable.com/api/v1/widget/accounts/{account}
+    -> {"name", "jobs": [...]} unpaginated, ONE ROW PER JOB x LOCATION (starling-bank: 92 rows = the 45
+    jobs of the paginated v3 API), so rows are merged by shortcode. Row{title, shortcode, telecommuting,
+    department, url, published_on "YYYY-MM-DD", locations[{city, countryCode, region}]}. An unknown
+    account answers 404 or an empty list.
+    """
+    ats = "workable"
+
+    def fetch_raw(self) -> Any:
+        return self._json("GET", f"https://apply.workable.com/api/v1/widget/accounts/{self.ids['account']}")["jobs"]
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        jobs: dict[str, dict] = {}
+        for row in raw:
+            job = jobs.setdefault(row["shortcode"], {**row, "locations": []})
+            job["locations"] += row.get("locations") or [{"city": row.get("city"), "countryCode": row.get("country")}]
+        return [self._posting(
+            external_id=code,
+            title=(j.get("title") or "").strip(),
+            locations=[", ".join(filter(None, [loc.get("city"), loc.get("countryCode")])) for loc in j["locations"]],
+            url=j.get("url") or f"https://apply.workable.com/j/{code}",
+            department=j.get("department") or None,
+            posted_at=_iso(j["published_on"] + "T00:00:00+00:00") if j.get("published_on") else None,
+            remote=j.get("telecommuting"),
+        ) for code, j in jobs.items()]
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
-    Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio,
+    Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
 )}

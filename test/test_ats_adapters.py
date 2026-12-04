@@ -147,8 +147,18 @@ def demo() -> None:
     p = ats.Personio("acme", subdomain="acme").parse(xml.content)[0]  # no country given: offices as listed, .de
     assert p.locations == ["Hamburg", "Berlin"] and p.url.startswith("https://acme.jobs.personio.de/job/")
 
+    # Workable widget: one row per job x location, merged by shortcode
+    ps, calls = run(ats.Workable("acme", account="acme"), load("workable/widget.json"))
+    assert calls == [("GET", "https://apply.workable.com/api/v1/widget/accounts/acme", None)], calls
+    assert [p.external_id for p in ps] == ["AAAA000001", "AAAA000002", "AAAA000003"]
+    assert [p.locations for p in ps] == [["London, GB", "Cardiff, GB"], ["FR"], ["New York, United States"]]
+    assert [p.remote for p in ps] == [False, True, False] and [p.department for p in ps] == ["Engineering", None, "Sales"]
+    assert ps[0].posted_at.isoformat() == "2026-11-20T00:00:00+00:00" and ps[2].posted_at is None
+    assert ps[2].url == "https://apply.workable.com/j/AAAA000003"
+    assert [classify(p)["country"] for p in ps] == ["GB", "FR", None]
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
-                                 "recruitee", "personio"}
+                                 "recruitee", "personio", "workable"}
     print("ok")
 
 

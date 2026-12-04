@@ -1,0 +1,21 @@
+{
+ "name": "Acme",
+ "description": "",
+ "jobs": [
+  {"title": "Graduate Software Engineer", "shortcode": "AAAA000001", "code": "", "employment_type": "Full-time",
+   "telecommuting": false, "department": "Engineering", "url": "https://apply.workable.com/j/AAAA000001",
+   "published_on": "2026-11-20", "created_at": "2026-11-20", "country": "United Kingdom", "city": "London",
+   "locations": [{"country": "United Kingdom", "countryCode": "GB", "city": "London", "region": "England", "hidden": false}]},
+  {"title": "Graduate Software Engineer", "shortcode": "AAAA000001", "code": "", "employment_type": "Full-time",
+   "telecommuting": false, "department": "Engineering", "url": "https://apply.workable.com/j/AAAA000001",
+   "published_on": "2026-11-20", "created_at": "2026-11-20", "country": "United Kingdom", "city": "Cardiff",
+   "locations": [{"country": "United Kingdom", "countryCode": "GB", "city": "Cardiff", "region": "Wales", "hidden": false}]},
+  {"title": "ML Engineer - EMEA Remote", "shortcode": "AAAA000002", "code": "", "employment_type": "Full-time",
+   "telecommuting": true, "department": "", "url": "https://apply.workable.com/j/AAAA000002",
+   "published_on": "2026-10-01", "created_at": "2026-10-01", "country": "France", "city": "",
+   "locations": [{"country": "France", "countryCode": "FR", "city": "", "region": null, "hidden": true}]},
+  {"title": "Solution Architect", "shortcode": "AAAA000003", "code": "", "employment_type": "Full-time",
+   "telecommuting": false, "department": "Sales", "url": "", "published_on": "", "created_at": "",
+   "country": "United States", "city": "New York", "locations": []}
+ ]
+}
