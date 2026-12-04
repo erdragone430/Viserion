@@ -37,3 +37,16 @@ GitHub when the loop was created: T01 handles both.
 - Early-careers words in recruiter titles ("Graduate Recruitment Manager", "Internship Program Manager") -> experienced.
 - country/city are comma-joined unique values from geo.locate over posting.locations (fallback: posting.location).
 - test/test_classify.py (71 titles EN/DE/FR/IT/ES/NL/PL + geo/remote/clearance), registered in CI. Whole suite green.
+
+## 2026-12-04T16:17Z T04
+- config/feeds.py europe_tech: seniority_policy (notify/store/drop), priority {"junior": 2} (default 1), europe_only.
+  Munich has no policy keys -> apply_policy() returns its postings untouched, no classify columns.
+- scheduler_entrypoint.apply_policy(feed, scraper, postings) -> [(posting, cols, notify)]; used by run_scraper
+  (dedup, guard, last_job_count all on the kept count) and --dry-run (europe lines get seniority/country/notify
+  appended; Munich line format unchanged for T07).
+- targets/europe_registry.load_scrapers(): path arg > EUROPE_REGISTRY_PATH > targets/europe_tech.json; attaches
+  scraper.entry; applies host_limits. Real registry -> 76 scrapers (teamtailor verified but no adapter: skipped).
+- New column job_postings.priority. Schema v1 isn't on main yet, so I added it to the model (v1 rebuild picks it up
+  via CreateTable) instead of a v2 step. Any local DB already at v1 (.agent/tmp/dev.db) must be deleted/recreated.
+- test_feeds: helper titles "Job N" -> "Intern N" (unknown seniority is now suppressed in europe_tech).
+- test/test_europe_feed.py added + in CI. Whole suite green. README docs for EUROPE_REGISTRY_PATH left for T21.

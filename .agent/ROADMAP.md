@@ -68,7 +68,8 @@ Background for all tasks: README.md, the status note at the end of this file,
   - Table-driven tests with at least 60 realistic titles across those languages,
     including the false positives. New test file registered in CI.
 
-- [ ] T04 Phase 5b: notify policy + registry wiring
+- [x] T04 Phase 5b: notify policy + registry wiring
+  - done: 1336bc2 apply_policy + targets/europe_registry.py (76 scrapers from the real registry); test_europe_feed
   - Policy for europe_tech (keys in config/feeds.py, read by the scheduler):
     intern/working_student/placement/graduate → stored, notified; junior → stored,
     notified, lower priority (store a priority value for Phase 6); experienced →
