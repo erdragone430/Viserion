@@ -7,16 +7,17 @@ import logging
 import os
 import sys
 import time
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 import sqlalchemy.exc
-from sqlalchemy import exists, or_
+from sqlalchemy import exists, func, or_
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from config.feeds import FEEDS
 from db.migrate import MigrationError
-from db.models import JobPostingRow, ScraperHealth
+from db.models import JobPostingRow, RunLog, ScraperHealth
 from db.session import SessionLocal, init_db
 from notifier.telegram import (
     digest_chunks,
@@ -94,6 +95,9 @@ def health_key(feed: str, company: str) -> str:
 PENDING_DIGEST_AFTER = timedelta(days=7)
 DROP_GUARD_RATIO = 0.5
 MAX_SEND_ATTEMPTS = 3
+RUN_LOG_KEEP = timedelta(days=30)
+# ponytail: cron fires at :00 but runs start a few seconds late; without slack a 3h interval becomes 4h
+INTERVAL_SLACK = timedelta(minutes=5)
 
 
 @dataclass
@@ -103,6 +107,8 @@ class RunReport:
     broken: list[tuple[str, str | None, str, int]] = field(default_factory=list)  # key, ats, error, failures
     recovered: list[str] = field(default_factory=list)
     failed_notifications: list[tuple[str, str, str, str]] = field(default_factory=list)  # feed, company, title, error
+    # feed -> scrapers_ok/scrapers_failed/fetched/kept/new/sent, written to run_log at the end of main()
+    stats: defaultdict = field(default_factory=lambda: defaultdict(Counter))
 
 
 def _notified_elsewhere(session, feeds: list[str], posting) -> bool:
@@ -190,6 +196,7 @@ def deliver_pending(session, feed: str, company: str | None = None, report: RunR
             r.notify_status, r.notified_at = "sent", now
         session.commit()  # per message: a crash mid-batch must not resend what already went out
         sent += len(members)
+        report.stats[feed]["sent"] += len(members)
     return sent
 
 
@@ -254,6 +261,7 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
             health.consecutive_failures += 1
             health.last_error = str(exc)
             logger.exception("scraper failed: %s", key)
+            report.stats[feed]["scrapers_failed"] += 1
             # reported once, when it crosses the threshold; the recovery is reported too
             if health.consecutive_failures == FAILURE_ALERT_THRESHOLD:
                 report.broken.append((key, health.ats, f"{type(exc).__name__}: {exc}", health.consecutive_failures))
@@ -274,6 +282,8 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
             health.seeded_at = run_ts  # set even if 0 postings were kept: the marker is "fetched once"
 
         kept = apply_policy(feed, scraper, postings)
+        stats = report.stats[feed]
+        stats.update(scrapers_ok=1, fetched=len(postings), kept=len(kept))
         for posting, cols, notify in kept:
             row_key = dict(feed=feed, company=posting.company, external_id=posting.external_id)
             exists_row = session.query(exists().where(*(getattr(JobPostingRow, k) == v for k, v in row_key.items()))).scalar()
@@ -289,7 +299,7 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
                 status = "suppressed"
             else:
                 status = "pending"
-            session.execute(sqlite_insert(JobPostingRow).values(
+            stats["new"] += session.execute(sqlite_insert(JobPostingRow).values(
                 **row_key,
                 title=posting.title,
                 location=posting.location,
@@ -299,7 +309,7 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
                 last_seen_at=run_ts,
                 notify_status=status,
                 **{"ats": posting.ats, "remote": posting.remote, **cols},
-            ).on_conflict_do_nothing(index_elements=["feed", "company", "external_id"]))  # same id twice in one listing
+            ).on_conflict_do_nothing(index_elements=["feed", "company", "external_id"])).rowcount  # same id twice in one listing
 
         # only reached on a successful fetch, so a failed run never deactivates anything
         guard = _deactivation_guard(health, scraper, len(kept))
@@ -329,12 +339,34 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
         raise
 
 
+def due_feeds(session, feeds: list[str], now: datetime) -> list[str]:
+    """The feeds whose min_interval_hours (if any) has passed since their last logged run."""
+    due = []
+    for feed in feeds:
+        hours = FEEDS[feed].get("min_interval_hours")
+        last = hours and session.query(func.max(RunLog.started_at)).filter_by(feed=feed).scalar()
+        if last and now - last.replace(tzinfo=timezone.utc) < timedelta(hours=hours) - INTERVAL_SLACK:
+            logger.info("%s: last run started %s, under its %sh interval, skipping", feed, last, hours)
+            continue
+        due.append(feed)
+    return due
+
+
+def write_run_log(session, feeds: list[str], started: datetime, report: RunReport) -> None:
+    now = datetime.now(timezone.utc)
+    for feed in feeds:
+        session.add(RunLog(feed=feed, started_at=started, finished_at=now, **report.stats[feed]))
+    session.query(RunLog).filter(RunLog.started_at < now - RUN_LOG_KEEP).delete()
+    session.commit()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", action="store_true", help="suppress new-job notifications (for seeding a fresh DB)")
     parser.add_argument("--feed", choices=FEEDS, help="run only this feed (default: all feeds)")
     parser.add_argument("--company", help="run only the scraper with this company slug (debugging)")
     parser.add_argument("--dry-run", action="store_true", help="fetch + filter + print; no DB writes, no Telegram")
+    parser.add_argument("--force", action="store_true", help="ignore the feeds' min_interval_hours")
     args = parser.parse_args()
 
     # FEEDS order = run order, Munich first on purpose: Munich's scrapers use plain `requests` and
@@ -385,7 +417,11 @@ def main() -> None:
 
     session = SessionLocal()
     report = RunReport()
+    started = datetime.now(timezone.utc)
     try:
+        # --company is a debugging run: neither gated nor logged (it must not delay the next full run)
+        scraped = feeds if args.force or args.company else due_feeds(session, feeds, started)
+        runs = [(feed, s) for feed, s in runs if feed in scraped]
         # retry last run's undelivered notifications before scraping adds new ones
         for feed in feeds:
             try:
@@ -403,13 +439,15 @@ def main() -> None:
             except Exception:
                 session.rollback()
                 logger.exception("unhandled error running %s, skipping", scraper.company)
-        for feed in feeds:
+        for feed in scraped:
             if FEEDS[feed].get("flood_digest_over") is not None:
                 try:
                     deliver_pending(session, feed, args.company, report)
                 except sqlalchemy.exc.OperationalError:
                     logger.critical("DB connection lost, aborting run")
                     sys.exit(1)
+        if not args.company:
+            write_run_log(session, scraped, started, report)
     finally:
         session.close()
         try:

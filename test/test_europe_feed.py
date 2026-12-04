@@ -22,7 +22,9 @@ os.environ["TELEGRAM_CHAT_ID"] = "111"
 os.environ["TELEGRAM_CHAT_ID_EUROPE"] = "222"
 
 import scheduler_entrypoint as se
-from db.models import JobPostingRow, ScraperHealth
+from datetime import datetime, timedelta, timezone
+
+from db.models import JobPostingRow, RunLog, ScraperHealth
 from db.session import SessionLocal, init_db
 from notifier import telegram
 from scrapers import ats, http
@@ -242,6 +244,59 @@ def flood_digest() -> None:
     assert calls == [("munich", None), ("europe_tech", None), ("munich", "mu"), ("europe_tech", None)], calls
 
 
+def schedule() -> None:
+    """min_interval_hours gates europe_tech (munich runs every time); every full run is logged per feed."""
+    session = SessionLocal()
+    session.query(RunLog).delete()
+    session.query(JobPostingRow).filter_by(notify_status="pending").update({"notify_status": "sent"})  # flood_digest leftovers
+    session.add(RunLog(feed="europe_tech", started_at=datetime.now(timezone.utc) - timedelta(days=31)))  # pruned
+    session.commit()
+    calls = []
+
+    def scraper(company, postings):
+        def run(self):
+            calls.append(company)
+            if postings is None:
+                raise RuntimeError("down")
+            return postings
+        return type("S", (), {"company": company, "run": run})()
+    mu = scraper("mu-log", [JobPosting("mu-log", "1", "Dev", "Munich", "u1"), JobPosting("mu-log", "2", "Dev 2", "Munich", "u2")])
+    eu = [scraper("eu-log", [JobPosting("eu-log", "1", "Software Intern", "London, UK", "e1"),
+                             JobPosting("eu-log", "2", "Senior Engineer", "London, UK", "e2")]), scraper("eu-down", None)]
+
+    def main(*argv):
+        calls.clear()
+        with patch.dict(se.FEED_SCRAPERS, {"munich": [mu], "europe_tech": eu}), patch.object(sys, "argv", ["x", *argv]), \
+                patch.object(se, "notify_new_job", return_value=True), \
+                patch.object(se, "send_to_feed", side_effect=AssertionError("unexpected digest")), \
+                patch.object(se, "notify_health_summary", lambda r: False):
+            se.main()
+        session.expire_all()
+        return [(r.feed, r.scrapers_ok, r.scrapers_failed, r.fetched, r.kept, r.new, r.sent)
+                for r in session.query(RunLog).order_by(RunLog.id)]
+
+    # 1st run: both feeds; munich sends its 2 new jobs, europe auto-seeds (silent); the 31-day-old row is gone
+    log = main()
+    assert calls == ["mu-log", "eu-log", "eu-down"], calls
+    assert log == [("munich", 1, 0, 2, 2, 2, 2), ("europe_tech", 1, 1, 3 - 1, 1, 1, 0)], log
+    # 2nd run right after: europe_tech is inside its 3h interval -> not scraped, not logged
+    log = main()
+    assert calls == ["mu-log"] and [r[0] for r in log] == ["munich", "europe_tech", "munich"], (calls, log)
+    assert log[-1] == ("munich", 1, 0, 2, 2, 0, 0), log
+    # --force ignores it; so does a 3h-old last run (minus the cron slack)
+    main("--force")
+    assert calls == ["mu-log", "eu-log", "eu-down"], calls
+    session.query(RunLog).filter_by(feed="europe_tech").update(
+        {"started_at": datetime.now(timezone.utc) - timedelta(hours=3) + timedelta(minutes=2)})
+    session.commit()
+    log = main("--feed", "europe_tech")
+    assert calls == ["eu-log", "eu-down"] and log[-1][0] == "europe_tech", (calls, log)
+    # --company: debugging run, never gated nor logged
+    n = len(log)
+    assert len(main("--feed", "europe_tech", "--company", "eu-log")) == n and calls == ["eu-log"]
+    session.close()
+
+
 def demo() -> None:
     acme, _ = loader()
     policy()
@@ -250,6 +305,7 @@ def demo() -> None:
     dry_run(acme)
     message_format()
     flood_digest()
+    schedule()
     print("ok")
 
 

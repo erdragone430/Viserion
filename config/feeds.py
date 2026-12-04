@@ -41,5 +41,8 @@ FEEDS = {
         # more new jobs than this in one run -> one grouped digest instead of one message each.
         # Setting it also defers delivery to the end of the feed's run (munich: per scraper, unset).
         "flood_digest_over": 15,
+        # the hourly cron runs this feed only if its last logged run (run_log) started >= this long ago;
+        # munich has no key = every run. --force / --company bypass it.
+        "min_interval_hours": 3,
     },
 }

@@ -186,14 +186,54 @@ rm -f data/jobs.db-wal data/jobs.db-shm          # stale WAL files belong to the
 Postings collected between the migration and the rollback are only in the
 `v1-aside` copy.
 
-### Scheduling (proposed)
+### Scheduling
 
-Both feeds share one SQLite file, so wrap runs in the same `flock` (`-w`
-waits for a running pass instead of skipping):
+One hourly entry drives both feeds. Munich runs every time; `europe_tech`
+runs only when its last logged run started at least `min_interval_hours`
+(config/feeds.py, default 3) ago, so it runs about every 3 hours. Pending
+notifications of every feed are retried on every run either way. `--force`
+ignores the interval; `--company` runs are neither gated nor logged.
+
+Both feeds share one SQLite file, so wrap runs in a `flock` (`-w` waits for
+a running pass instead of skipping):
 
 ```cron
-# hourly: all feeds (europe_tech no-ops until it has scrapers configured)
 0 * * * *  cd /opt/job_scraper/viserion && flock -w 1800 /tmp/viserion.lock .venv/bin/python scheduler_entrypoint.py >> logs/scheduler.log 2>&1
+```
+
+Alternative: a systemd timer (same command, same lock). Use one or the other, not both.
+
+```ini
+# /etc/systemd/system/viserion.service
+[Unit]
+Description=Viserion job scraper (all feeds)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/job_scraper/viserion
+ExecStart=/usr/bin/flock -w 1800 /tmp/viserion.lock /opt/job_scraper/viserion/.venv/bin/python scheduler_entrypoint.py
+
+# /etc/systemd/system/viserion.timer
+[Unit]
+Description=Run Viserion hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Enable with `systemctl daemon-reload && systemctl enable --now viserion.timer`;
+logs: `journalctl -u viserion`.
+
+Every full run writes one `run_log` row per feed it scraped (start/end,
+scrapers ok/failed, postings fetched/kept/new, messages sent); rows older than
+30 days are pruned at the end of each run:
+
+```bash
+sqlite3 data/jobs.db "SELECT * FROM run_log ORDER BY id DESC LIMIT 10"
 ```
 
 ## CI / CD

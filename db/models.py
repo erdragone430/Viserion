@@ -66,3 +66,19 @@ class SentTelegramMessage(Base):
     thread_id = Column(Text)  # forum topic, lets two feeds share one group without clear_chat crossing over
     message_id = Column(Integer, nullable=False)
     sent_at = Column(DateTime, server_default=func.now())
+
+
+class RunLog(Base):
+    """One row per feed per scheduler run (--company and --dry-run runs aren't logged); 30 days kept."""
+    __tablename__ = "run_log"
+
+    id = Column(Integer, primary_key=True)
+    feed = Column(Text, nullable=False)
+    started_at = Column(DateTime, nullable=False)  # also the min_interval_hours gate's reference point
+    finished_at = Column(DateTime)
+    scrapers_ok = Column(Integer, nullable=False, server_default=text("0"))
+    scrapers_failed = Column(Integer, nullable=False, server_default=text("0"))
+    fetched = Column(Integer, nullable=False, server_default=text("0"))  # postings returned by the scrapers
+    kept = Column(Integer, nullable=False, server_default=text("0"))  # after the feed's notify policy
+    new = Column(Integer, nullable=False, server_default=text("0"))  # rows inserted this run (any notify_status)
+    sent = Column(Integer, nullable=False, server_default=text("0"))  # jobs Telegram confirmed this run
