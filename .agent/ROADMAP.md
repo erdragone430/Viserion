@@ -160,7 +160,8 @@ updated (status verified) for the companies it covers. Respect robots.txt.
   - done: 6312115 feed switch (munich default, unchanged columns) + seniority/country/category/tier filters; health table per feed; schema v2 last_incomplete; test_dashboard (AppTest)
 - [x] T20 Phase 9: remaining tests; every test file registered in CI; whole suite green.
   - done: 549fe34 all 11 test files already in CI; added geo.locate/europe_country table (19 locations) to test_classify; suite green
-- [ ] T21 Phase 10: docs and final report
+- [x] T21 Phase 10: docs and final report
+  - done: 548ef9c README "Europe Tech feed" (setup, registry, discovery, notify policy) + v2/rollback notes; docs/FINAL_REPORT.md
   - README: Europe feed setup, registry format, discovery workflow, notify policy,
     deploy + rollback, scheduling.
   - docs/FINAL_REPORT.md: what was built, coverage table, known gaps, open risks

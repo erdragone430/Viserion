@@ -246,3 +246,11 @@ GitHub when the loop was created: T01 handles both.
   Not pinned: "Wilmington, DE" -> DE (known ponytail ceiling in geo.locate docstring).
 - Everything else already had tests (format_europe_job, flood digest, run_log/min interval, migration v2, dashboard).
   Munich-only legacy scrapers/targets.loader left alone (D1 / Munich unchanged). Whole suite green (.venv/bin/python).
+
+## 2026-12-04T20:19Z T21
+- README: new "Europe Tech feed" section (setup, registry format, discovery workflow, notify policy table), dashboard feed
+  switch note, schema v2 note, deploy now says v2, Europe-only rollback (unset chat / move registry), CI row = all test files.
+- docs/FINAL_REPORT.md: what was built, coverage table (tier 1+2 68/104 = 65%, target 75% missed), gaps per tier, open
+  risks (Meta ToS, Munich Google/Infineon robots, Workday limits, fragile custom APIs, gitignored registry, one-way
+  migration), 10 deploy steps for the owner. Docs only; whole suite green.
+- T22 should refresh the Munich/europe dry-run counts in FINAL_REPORT.md ("Coverage" paragraph cites T07's 639).
