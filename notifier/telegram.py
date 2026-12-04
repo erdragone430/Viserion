@@ -84,8 +84,39 @@ def _e(value) -> str:
     return escape(str(value), quote=False)
 
 
+# europe_tech seniority tags; junior is visibly lower priority (config/feeds.py "priority")
+SENIORITY_TAGS = {"intern": "🎓 Internship", "working_student": "📚 Working student", "placement": "🏭 Placement",
+                  "graduate": "🎓 Graduate", "junior": "▫️ Junior (lower priority)", "unknown": "❔ Unclassified"}
+
+
+def _place(row) -> str:
+    """'Munich, London (DE, GB)' from the classified columns, falling back to the raw location."""
+    place = getattr(row, "city", None) or row.location or ""
+    country = getattr(row, "country", None)
+    return f"{place} ({country})" if place and country else place or country or ""
+
+
+def format_europe_job(row) -> str:
+    """europe_tech message for a JobPostingRow (classified columns may be None or, on a JobPosting, absent)."""
+    tier, category, seniority = (getattr(row, k, None) for k in ("tier", "category", "seniority"))
+    tag = " · ".join(_e(x) for x in (f"T{tier}" if tier else None, category) if x)
+    lines = [f"🆕 <b>{_e(row.company)}</b>" + (f" [{tag}]" if tag else ""), _e(row.title)]
+    if seniority in SENIORITY_TAGS:
+        lines.append(SENIORITY_TAGS[seniority])
+    where = _e(_place(row)) + (" · 🏠 Remote" if getattr(row, "remote", None) else "")
+    if where:
+        lines.append(f"📍 {where}")
+    if getattr(row, "requires_clearance", None):
+        lines.append("🔒 Security clearance required")
+    if row.url:
+        lines.append(_e(row.url))
+    return "\n".join(lines)
+
+
 def notify_new_job(posting, feed: str = "munich") -> bool:
-    """posting: a JobPosting or a JobPostingRow (same attribute names)."""
+    """posting: a JobPosting or a JobPostingRow (same attribute names); europe_tech needs a JobPostingRow."""
+    if feed == "europe_tech":
+        return send_to_feed(format_europe_job(posting), feed)
     lines = [f"🆕 <b>New job — {_e(posting.company)}</b>", _e(posting.title)]
     if posting.location:
         lines.append(f"📍 {_e(posting.location)}")
@@ -94,13 +125,21 @@ def notify_new_job(posting, feed: str = "munich") -> bool:
     return send_to_feed("\n".join(lines), feed)
 
 
-def digest_chunks(rows, header: str) -> list[tuple[str, list]]:
+def _digest_line(r, feed: str) -> str:
+    if feed == "europe_tech":
+        tag = "▫️ " if getattr(r, "seniority", None) == "junior" else ""
+        place = _place(r)
+        return f"• {tag}{_e(r.title)}" + (f" — {_e(place)}" if place else "")
+    return f"• {_e(r.title)}" + (f" — {_e(r.location)}" if r.location else "")
+
+
+def digest_chunks(rows, header: str, feed: str = "munich") -> list[tuple[str, list]]:
     """Group rows by company into messages under MAX_MESSAGE_CHARS: [(text, rows_in_that_message)]."""
     blocks: list[tuple[str, object]] = []
     for company in sorted({r.company for r in rows}):
         blocks.append((f"\n<b>{_e(company)}</b>", None))
         for r in (r for r in rows if r.company == company):
-            line = f"• {_e(r.title)}" + (f" — {_e(r.location)}" if r.location else "")
+            line = _digest_line(r, feed)
             blocks.append((line + (f"\n  {_e(r.url)}" if r.url else ""), r))
     chunks, text, members = [], header, []
     for line, row in blocks:

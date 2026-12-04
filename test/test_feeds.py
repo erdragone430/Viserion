@@ -143,6 +143,11 @@ def pipeline() -> None:
     session = SessionLocal()
     notify = patch.object(se, "notify_new_job", return_value=True)
 
+    def run_eu(scraper):
+        # what main() does for europe_tech: scrape, then deliver the feed once (flood_digest_over)
+        se.run_scraper(session, scraper, feed="europe_tech")
+        se.deliver_pending(session, "europe_tech")
+
     def notified_ids(mock):
         return [(c.args[0].external_id, c.args[1]) for c in mock.call_args_list]
 
@@ -155,7 +160,7 @@ def pipeline() -> None:
 
     # Europe first successful fetch with 0 kept jobs: still marks seeded_at, sends nothing
     with notify as m:
-        se.run_scraper(session, FakeScraper("acme", []), feed="europe_tech")
+        run_eu(FakeScraper("acme", []))
     assert m.call_count == 0
     health = session.get(ScraperHealth, "europe_tech:acme")
     assert health.seeded_at is not None and health.feed == "europe_tech"
@@ -165,21 +170,21 @@ def pipeline() -> None:
     # job 1 is already sent in Munich -> own Europe row, suppressed; "2b" matches Munich's job 2 by URL
     jobs = [_job(1), _job("2b", url="https://acme/2"), _job(3)]
     with notify as m:
-        se.run_scraper(session, FakeScraper("acme", jobs), feed="europe_tech")
+        run_eu(FakeScraper("acme", jobs))
     assert notified_ids(m) == [("3", "europe_tech")], notified_ids(m)
     assert {k: r.notify_status for k, r in _rows(session, "europe_tech").items()} == \
         {"1": "suppressed", "2b": "suppressed", "3": "sent"}
 
     # a company never fetched before (seeded_at NULL) auto-seeds silently, even with jobs
     with notify as m:
-        se.run_scraper(session, FakeScraper("newco", [_job(1, "newco")]), feed="europe_tech")
+        run_eu(FakeScraper("newco", [_job(1, "newco")]))
     assert m.call_count == 0 and _rows(session, "europe_tech", "newco")["1"].notify_status == "seeded"
 
     # --- delivery queue -------------------------------------------------------------
     # chat unset: stored as pending, nothing sent, nothing lost
     os.environ.pop("TELEGRAM_CHAT_ID_EUROPE")
     with notify as m:
-        se.run_scraper(session, FakeScraper("acme", jobs + [_job(4)]), feed="europe_tech")
+        run_eu(FakeScraper("acme", jobs + [_job(4)]))
     assert m.call_count == 0 and _rows(session, "europe_tech")["4"].notify_status == "pending"
 
     # Telegram failing (e.g. 429s exhausted): stays pending, no notified_at
@@ -188,9 +193,9 @@ def pipeline() -> None:
         se.deliver_pending(session, "europe_tech")
     assert (_rows(session, "europe_tech")["4"].notify_status, _rows(session, "europe_tech")["4"].notified_at) == ("pending", None)
 
-    # next run retries the queue before scraping (main) / after this scraper's inserts (run_scraper)
+    # next run retries the queue (main: before scraping and after the feed's scrapers)
     with notify as m:
-        se.run_scraper(session, FakeScraper("acme", jobs + [_job(4)]), feed="europe_tech")
+        run_eu(FakeScraper("acme", jobs + [_job(4)]))
     assert notified_ids(m) == [("4", "europe_tech")]
     assert _rows(session, "europe_tech")["4"].notify_status == "sent" and _rows(session, "europe_tech")["4"].notified_at
 

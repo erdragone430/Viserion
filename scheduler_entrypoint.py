@@ -136,7 +136,7 @@ def deliver_pending(session, feed: str, company: str | None = None, report: RunR
     q = session.query(JobPostingRow).filter_by(feed=feed, notify_status="pending")
     if company:
         q = q.filter_by(company=company)
-    rows = q.order_by(JobPostingRow.id).all()
+    rows = q.order_by(JobPostingRow.priority, JobPostingRow.id).all()  # munich: priority NULL, id order
     if not rows:
         return 0
     if feed_destination(feed) is None:
@@ -151,8 +151,17 @@ def deliver_pending(session, feed: str, company: str | None = None, report: RunR
         logger.warning("%s: %d pending notifications older than %s, sending as a digest",
                        feed, len(stale), PENDING_DIGEST_AFTER)
         header = f"🗂 <b>{len(stale)} older postings</b> (queued > {PENDING_DIGEST_AFTER.days} days, not delivered earlier)"
-        batches += [(lambda text=text: send_to_feed(text, feed), members) for text, members in digest_chunks(stale, header)]
-    batches += [(lambda r=r: notify_new_job(r, feed), [r]) for r in rows if r not in stale_set]
+        batches += [(lambda text=text: send_to_feed(text, feed), members)
+                    for text, members in digest_chunks(stale, header, feed)]
+    fresh = [r for r in rows if r not in stale_set]
+    flood = FEEDS[feed].get("flood_digest_over")
+    if flood is not None and len(fresh) > flood:
+        logger.info("%s: %d new notifications (> %d), sending a grouped digest", feed, len(fresh), flood)
+        header = f"🆕 <b>{len(fresh)} new postings</b>"
+        batches += [(lambda text=text: send_to_feed(text, feed), members)
+                    for text, members in digest_chunks(fresh, header, feed)]
+    else:
+        batches += [(lambda r=r: notify_new_job(r, feed), [r]) for r in fresh]
 
     sent = 0
     for send, members in batches:
@@ -312,7 +321,9 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
 
         session.commit()  # rows are durable (pending) before any send is attempted
         logger.info("%s: %d matching postings (%d fetched)", key, len(kept), len(postings))
-        deliver_pending(session, feed, scraper.company, report)
+        if cfg.get("flood_digest_over") is None:
+            deliver_pending(session, feed, scraper.company, report)
+        # else: main() delivers the whole feed once, after all its scrapers, so the flood check sees the run
     except sqlalchemy.exc.OperationalError:
         logger.exception("DB error in %s, aborting scraper run", scraper.company)
         raise
@@ -392,6 +403,13 @@ def main() -> None:
             except Exception:
                 session.rollback()
                 logger.exception("unhandled error running %s, skipping", scraper.company)
+        for feed in feeds:
+            if FEEDS[feed].get("flood_digest_over") is not None:
+                try:
+                    deliver_pending(session, feed, args.company, report)
+                except sqlalchemy.exc.OperationalError:
+                    logger.critical("DB connection lost, aborting run")
+                    sys.exit(1)
     finally:
         session.close()
         try:

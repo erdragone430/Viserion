@@ -38,5 +38,8 @@ FEEDS = {
         "priority": {"junior": 2},
         # no Europe/UK country found in any location -> dropped, unless the adapter is region_prefiltered
         "europe_only": True,
+        # more new jobs than this in one run -> one grouped digest instead of one message each.
+        # Setting it also defers delivery to the end of the feed's run (munich: per scraper, unset).
+        "flood_digest_over": 15,
     },
 }

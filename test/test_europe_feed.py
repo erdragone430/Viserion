@@ -24,6 +24,7 @@ os.environ["TELEGRAM_CHAT_ID_EUROPE"] = "222"
 import scheduler_entrypoint as se
 from db.models import JobPostingRow, ScraperHealth
 from db.session import SessionLocal, init_db
+from notifier import telegram
 from scrapers import ats, http
 from scrapers.base import JobPosting
 from targets.europe_registry import load_scrapers
@@ -123,7 +124,9 @@ def end_to_end(acme) -> None:
                        (7, "Junior Developer", "Paris, France")]
     with _serve(_gh(*later)), notify as m:
         se.run_scraper(session, acme, feed="europe_tech")
-    assert [c.args[0].external_id for c in m.call_args_list] == ["3", "7"]
+        assert m.call_count == 0, "europe_tech delivers once per run (main), not per scraper"
+        se.deliver_pending(session, "europe_tech")
+    assert [c.args[0].external_id for c in m.call_args_list] == ["3", "7"], "junior (priority 2) last"
     rows = _rows(session, "europe_tech", "acme")
     assert {k: (r.notify_status, r.seniority, r.priority) for k, r in rows.items()} == {
         "1": ("seeded", "intern", 1), "3": ("sent", "intern", 1),
@@ -166,12 +169,87 @@ def dry_run(acme) -> None:
     assert out.getvalue() == "munich\tmu\t1\tSenior X\tMunich\tu\n", out.getvalue()
 
 
+def _row(**kw):
+    base = dict(company="A&B <Capital>", title="Quant Intern <2027> & more", location="London, UK", url="https://x.test/1?a=1&b=2",
+                tier=1, category="quant_trading", seniority="intern", city="London", country="GB", remote=False,
+                requires_clearance=False)
+    return type("Row", (), {**base, **kw})()
+
+
+def message_format() -> None:
+    sent = []
+    with patch.object(telegram, "send_to_feed", lambda text, feed: sent.append((feed, text)) or True):
+        telegram.notify_new_job(_row(), "europe_tech")
+        telegram.notify_new_job(_row(seniority="junior", remote=True, requires_clearance=True, tier=None,
+                                     category=None, city=None, country=None), "europe_tech")
+        telegram.notify_new_job(JobPosting("A&B", "1", "Dev <x>", "München", "https://m.test/?a&b"), "munich")
+    assert sent[0] == ("europe_tech", "🆕 <b>A&amp;B &lt;Capital&gt;</b> [T1 · quant_trading]\nQuant Intern &lt;2027&gt; &amp; more\n"
+                       "🎓 Internship\n📍 London (GB)\nhttps://x.test/1?a=1&amp;b=2"), sent[0]
+    assert sent[1][1].split("\n")[2:5] == ["▫️ Junior (lower priority)", "📍 London, UK · 🏠 Remote",
+                                           "🔒 Security clearance required"], sent[1]
+    assert sent[1][1].startswith("🆕 <b>A&amp;B &lt;Capital&gt;</b>\n"), "no empty tag"
+    # Munich format is byte-for-byte the old one
+    assert sent[2] == ("munich", "🆕 <b>New job — A&amp;B</b>\nDev &lt;x&gt;\n📍 München\nhttps://m.test/?a&amp;b"), sent[2]
+
+    # europe digest: split under the limit, grouped, escaped, junior marked
+    rows = [_row(company=f"co{i % 4}", title=f"Intern {i} " + "y" * 100, seniority="junior" if i % 2 else "intern")
+            for i in range(150)]
+    chunks = telegram.digest_chunks(rows, "🆕 <b>150 new postings</b>", "europe_tech")
+    assert len(chunks) > 1 and all(len(t) <= telegram.MAX_MESSAGE_CHARS for t, _ in chunks)
+    assert sorted(id(r) for _, m in chunks for r in m) == sorted(id(r) for r in rows)
+    assert "<b>co0</b>" in chunks[0][0] and "• ▫️ Intern 1 " in chunks[0][0] + chunks[1][0] and "&amp;b=2" in chunks[0][0]
+
+
+def flood_digest() -> None:
+    """> flood_digest_over new jobs in one run -> grouped digest; rows sent only per confirmed message."""
+    limit = se.FEEDS["europe_tech"]["flood_digest_over"]
+    session = SessionLocal()
+
+    def add(company, n):
+        for i in range(n):
+            session.add(JobPostingRow(feed="europe_tech", company=company, external_id=str(i), title=f"Intern {i} " + "z" * 300,
+                                      url=f"https://f.test/{i}", notify_status="pending", seniority="intern", priority=1))
+        session.commit()
+
+    add("fl1", limit)  # exactly the limit: one message each
+    with patch.object(se, "notify_new_job", return_value=True) as single, patch.object(se, "send_to_feed") as digest:
+        assert se.deliver_pending(session, "europe_tech") == limit
+    assert single.call_count == limit and digest.call_count == 0
+
+    add("fl2", 30)  # over it: digest; Telegram confirms the 1st message only, then a 5xx
+    texts = []
+
+    def flaky(text, feed):
+        texts.append(text)
+        if len(texts) > 1:
+            raise RuntimeError("HTTP 502")
+        return True
+    with patch.object(se, "notify_new_job") as single, patch.object(se, "send_to_feed", flaky):
+        sent = se.deliver_pending(session, "europe_tech")
+    assert single.call_count == 0 and texts[0].startswith("🆕 <b>30 new postings</b>") and len(texts) == 2
+    status = [r.notify_status for r in _rows(session, "europe_tech", "fl2").values()]
+    assert 0 < sent == status.count("sent") < 30 and status.count("pending") == 30 - sent, (sent, status)
+    session.close()
+
+    # main(): munich delivers per scraper (inside run_scraper), europe_tech once after all its scrapers
+    calls = []
+    mu = type("S", (), {"company": "mu", "run": lambda self: []})()
+    eu = type("S", (), {"company": "eu", "run": lambda self: []})()
+    with patch.dict(se.FEED_SCRAPERS, {"munich": [mu], "europe_tech": [eu]}), patch.object(sys, "argv", ["x"]), \
+            patch.object(se, "deliver_pending", lambda s, feed, company=None, report=None: calls.append((feed, company))), \
+            patch.object(se, "notify_health_summary", lambda r: False):
+        se.main()
+    assert calls == [("munich", None), ("europe_tech", None), ("munich", "mu"), ("europe_tech", None)], calls
+
+
 def demo() -> None:
     acme, _ = loader()
     policy()
     end_to_end(acme)
     munich_unchanged()
     dry_run(acme)
+    message_format()
+    flood_digest()
     print("ok")
 
 
