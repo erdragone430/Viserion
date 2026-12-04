@@ -225,3 +225,15 @@ GitHub when the loop was created: T01 handles both.
 - docs/ats_report.md regenerated from the registry: 94 verified / 57 custom_needed / 5 failed; tier 1+2 68/104 = 65% (< 75%
   target, reported). Registry loads 94 scrapers. No live dry run of the 3 new Workday entries (Workday was 429ing); T22 covers it.
   Whole suite green.
+
+## 2026-12-04T20:14Z T19
+- dashboard/dashboard.py: segmented "Feed" control (munich first/default; Munich view = same filters/columns as before,
+  now scoped to feed='munich'). europe_tech adds Seniority/Country (matches any ISO-2 of comma-joined country)/Category/Tier
+  filters, classified columns, detail lines. "Scraper health" section per feed: metrics (scrapers, failing, incomplete
+  last run, not seeded yet) + table incl. seeded_at, last_job_count, last_error, last_incomplete.
+- Incomplete runs weren't persisted: new nullable scraper_health.last_incomplete = the deactivation guard reason of the
+  last successful run (NULL = counted). Schema v2 migration (ALTER TABLE ADD COLUMN, same verified backup + transaction);
+  migrate() now runs [_v1, _v2][version:]. Munich behaviour unchanged (only an extra column written).
+- New test/test_dashboard.py (streamlit AppTest headless on a temp DB), registered in CI; test_migration covers v1->v2;
+  test_europe_feed checks last_incomplete. Whole suite green (run with .venv/bin/python; system python lacks deps).
+- Owner deploy note for T21: first start after deploy migrates prod DB v1->v2 (backup written first).

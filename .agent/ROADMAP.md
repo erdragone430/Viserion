@@ -154,9 +154,10 @@ updated (status verified) for the companies it covers. Respect robots.txt.
 
 ## Stage D: finish
 
-- [ ] T19 Phase 8: dashboard: add the europe_tech feed (filter by feed, seniority,
+- [x] T19 Phase 8: dashboard: add the europe_tech feed (filter by feed, seniority,
   country, category/tier; scraper health per feed incl. seeded_at and incomplete runs).
   Munich view must keep working.
+  - done: 6312115 feed switch (munich default, unchanged columns) + seniority/country/category/tier filters; health table per feed; schema v2 last_incomplete; test_dashboard (AppTest)
 - [ ] T20 Phase 9: remaining tests; every test file registered in CI; whole suite green.
 - [ ] T21 Phase 10: docs and final report
   - README: Europe feed setup, registry format, discovery workflow, notify policy,
