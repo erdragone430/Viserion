@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from scrapers.base import JobPosting
 from scrapers.classify import classify, role_family, seniority
+from scrapers.geo import europe_country, locate
 
 # (title, description, seniority, role_family)
 CASES = [
@@ -94,12 +95,29 @@ CASES = [
     ("Starszy Programista Java", None, "experienced", "software"),
 ]
 
+# geo.locate: one raw location -> (ISO-2, city); the Europe filter every non-prefiltered adapter relies on
+LOCATIONS = [
+    ("Budapest, HU", ("HU", "Budapest")), ("Rotterdam, NL", ("NL", "Rotterdam")),
+    ("London", ("GB", "London")), ("München", ("DE", "München")),
+    ("Frankfurt am Main", ("DE", "Frankfurt am Main")), ("Paris La Défense", ("FR", "Paris La Défense")),
+    ("Cambridge, United Kingdom", ("GB", "Cambridge")), ("Cambridge, MA", (None, None)),
+    ("Zürich, Switzerland", ("CH", "Zürich")), ("Warsaw, Masovian Voivodeship, Poland", ("PL", "Warsaw")),
+    ("Dublin, Ireland | Remote", ("IE", "Dublin")), ("Remote - Germany", ("DE", None)),
+    ("North Wales, United States", (None, None)), ("Toronto, Ontario, Canada", (None, None)),
+    ("New York, NY", (None, None)), ("Singapore", (None, None)),
+    ("Multiple locations", (None, None)), ("Remote", (None, None)), ("", (None, None)),
+]
+
 
 def demo() -> None:
     bad = [(t, (s, f), (seniority(t, d), role_family(t))) for t, d, s, f in CASES
            if (seniority(t, d), role_family(t)) != (s, f)]
     assert not bad, "\n".join(map(str, bad))
     assert len(CASES) >= 60
+    bad = [(t, want, locate(t)) for t, want in LOCATIONS if locate(t) != want]
+    assert not bad, "\n".join(map(str, bad))
+    assert [europe_country(t) for t in ("Germany", "de", "Österreich", "The Netherlands", "United States", None)] == \
+        ["DE", "DE", "AT", "NL", None, None]
 
     p = JobPosting("acme", "1", "Graduate Software Engineer", None, None,
                    locations=["London, United Kingdom", "München, Germany", "Remote - Germany", "New York, NY"])
