@@ -140,7 +140,8 @@ updated (status verified) for the companies it covers. Respect robots.txt.
   - done: 8751060 Neither uses Avature publicly: ats.GoldmanHigher (GS GraphQL, Europe filter, 224) + ats.BofaCareers (servlets, 2085 / 85 Europe); registry loads 85
 - [x] T14 SuccessFactors adapter (Deutsche Börse, Hensoldt)
   - done: 198bfea ats.SuccessFactors RMK /search/ (Hensoldt 481, CFM 21, QinetiQ 180) + ats.JobShop (Deutsche Börse 145); registry loads 89
-- [ ] T15 Beesite adapter (Deutsche Bank)
+- [x] T15 Beesite adapter (Deutsche Bank)
+  - done: SHA ats.Beesite (api-deutschebank.beesite.de /search 1849 + /graduatesearch 67); dry run kept 1155/1916; registry loads 90
 - [ ] T16 Taleo adapter (Société Générale)
 - [ ] T17 Meta (Playwright, last). If Playwright cannot run headless here, mark blocked.
 - [ ] T18 Re-run discovery for everything still unverified or failed (incl. Workday

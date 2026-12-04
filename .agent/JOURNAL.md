@@ -182,3 +182,14 @@ GitHub when the loop was created: T01 handles both.
   carries no host). Dry runs: deutsche_borse kept 84/145, hensoldt 347/481. Whole suite green.
 - Follow-up idea (not done): Deutsche Börse titles "Student - X (f/m/d)" are working-student jobs but classify "unknown"
   (stored, suppressed). A classifier rule for a leading "Student -" would make them notify.
+
+## 2026-12-04T19:50Z T15
+- careers.db.com renders a Vue job module (jobplatform.js) on the beesite API: GET api-deutschebank.beesite.de/{search,graduatesearch}/
+  ?data=<json SearchParameters FirstItem(1-based)/CountItem/MatchedObjectDescriptor>. API host has no robots.txt (404 = allowed).
+  Found by capturing the page's network calls in Playwright (the endpoint is not in the static JS).
+- New ats.Beesite (ids tenant, job_url template, optional endpoints). CountryName comes back German ("Vereinigte Staaten von
+  Amerika" -> geo misses it), so numeric Country codes are mapped via /lookup/country/lang/2 (English). Descriptions are null.
+  Professional URLs = careers.db.com/professionals/search-roles/#/professional/job/<id>; graduate ones are absolute db.recsolu.com.
+- Live 1916 (1849 roles + 67 programmes, 500/page, 5 requests); dry run --company deutsche_bank kept 1155. Titles html-unescaped.
+- Registry deutsche_bank verified + locked (backup .agent/tmp/europe_tech.before_T15.json); loads 90. discover_ats SUPPORTED
+  excludes "beesite" (signature has no tenant). Skipped: the German "azubi" (Ausbildung) module. Whole suite green.

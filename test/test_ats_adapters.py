@@ -299,9 +299,32 @@ def demo() -> None:
     assert [classify(p)["country"] for p in ps] == ["LU, CZ", None, None]
     assert [classify(p)["seniority"] for p in ps] == ["intern", "experienced", "unknown"]
 
+    # Beesite (Deutsche Bank): country lookup first; search paged by 1-based FirstItem; graduatesearch absolute URLs
+    a = ats.Beesite("deutsche_bank", tenant="acme", job_url="https://careers.example.com/#/professional/job/{id}")
+    ps, calls = run(a, load("beesite/lookup_country.json"), load("beesite/search1.json"), load("beesite/search2.json"),
+                    load("beesite/graduate.json"), page_size=2)
+    assert [c[1] for c in calls] == ["https://api-acme.beesite.de/lookup/country/lang/2"] + \
+        ["https://api-acme.beesite.de/search/"] * 2 + ["https://api-acme.beesite.de/graduatesearch/"], calls
+    assert [json.loads(c[2]["data"])["SearchParameters"]["FirstItem"] for c in calls[1:]] == [1, 3, 1]
+    assert [p.external_id for p in ps] == ["70001", "70002", "70003", "76001"] and not a.incomplete
+    assert ps[0].title == "Requirements Engineer - Capital Markets & Trading (f/m/x)"
+    assert [p.locations for p in ps] == [["Bucharest, Romania"], ["Frankfurt am Main, Germany", "Berlin, Germany"],
+                                         ["New York, United States of America"], ["London, United Kingdom"]]
+    assert ps[0].url == "https://careers.example.com/#/professional/job/70001"
+    assert ps[3].url == "https://db.recsolu.com/external/requisitions/AbCdEf123"
+    assert [p.department for p in ps] == [None, "Technology, Data & Innovation", None, "Technology, Data & Innovation"]
+    assert ps[0].posted_at.isoformat() == "2026-12-04T00:00:00+00:00" and ps[3].posted_at is None
+    assert [classify(p)["country"] for p in ps] == ["RO", "DE", None, "GB"]
+    assert [classify(p)["seniority"] for p in ps] == ["unknown", "working_student", "experienced", "intern"]
+    # a failing later page keeps what was fetched
+    a = ats.Beesite("deutsche_bank", tenant="acme", job_url="x/{id}", endpoints=["search"])
+    ps, _ = run(a, load("beesite/lookup_country.json"), load("beesite/search1.json"), Resp(error=RuntimeError("503")),
+                page_size=2)
+    assert len(ps) == 2 and a.incomplete
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
                                  "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
-                                 "talentbrew", "goldman", "bofa", "successfactors", "jobshop"}
+                                 "talentbrew", "goldman", "bofa", "successfactors", "jobshop", "beesite"}
     print("ok")
 
 

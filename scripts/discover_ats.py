@@ -89,7 +89,7 @@ JUNK = {"embed", "js", "jobs", "job", "v0", "v1", "api", "app", "apps", "assets"
 # icims: the signature finds the classic *.icims.com portals (robots Disallow: /), not the Jibe career-site
 # host the adapter reads, so iCIMS entries are configured by hand and locked (like ibm / talentbrew).
 # successfactors: same story (career*.successfactors.eu is robots-disallowed; the RMK host has no fixed pattern).
-SUPPORTED = set(ADAPTERS) - {"icims", "successfactors"}
+SUPPORTED = set(ADAPTERS) - {"icims", "successfactors", "beesite"}  # signatures carry no ids
 EARLY_SITE = re.compile(r"campus|student|graduat|early|universit|intern|junior|young|trainee", re.I)
 JOB_LINK = re.compile(r"open (roles|positions)|job (openings|search)|search jobs|all jobs|vacanc|current openings|"
                       r"view (all )?(jobs|roles|openings)|stellenangebote|offene stellen|join us|students|graduates", re.I)

@@ -986,7 +986,68 @@ class JobShop(AtsAdapter):
         return out
 
 
+class Beesite(AtsAdapter):
+    """ids: tenant (api-{tenant}.beesite.de), job_url (template with {id} for relative PositionURIs),
+    endpoints (default ["search", "graduatesearch"]).
+
+    Deutsche Bank (careers.db.com) runs a Vue job module on the beesite (milch & zucker) API; no robots.txt
+    on the API host (404 = allowed). Verified 2026-12-04:
+    GET https://api-{tenant}.beesite.de/{search|graduatesearch}/?data=<json {LanguageCode, SearchParameters
+    {FirstItem (1-based), CountItem, MatchedObjectDescriptor [fields]}, SearchCriteria []}>
+    -> {SearchResult {SearchResultCountAll, SearchResultItems[{MatchedObjectDescriptor {PositionID, PositionTitle,
+    PositionURI, PositionLocation[{CityName, Country (numeric code), CountryName (German!)}], JobCategory[{Name}],
+    PublicationStartDate}}]}}. search = 1849 professional roles (PositionURI "/index.php?ac=jobad&id=N", shown at
+    #/professional/job/N); graduatesearch = 67 programmes (absolute db.recsolu.com URLs). Country codes are mapped
+    to English via GET /lookup/country/lang/2 (one request). Descriptions come back null, so title-only classification.
+    ponytail: the German "azubi" module (Ausbildung) isn't fetched; add its endpoint to `endpoints` if wanted.
+    """
+    ats = "beesite"
+    page_size = 500
+    FIELDS = ["PositionID", "PositionTitle", "PositionURI", "PositionLocation.Country", "PositionLocation.CountryName",
+              "PositionLocation.CityName", "JobCategory.Name", "PublicationStartDate"]
+
+    def fetch_raw(self) -> Any:
+        api = f"https://api-{self.ids['tenant']}.beesite.de"
+        lookup = self._json("GET", f"{api}/lookup/country/lang/2")
+        countries = {str(c["id"]): c["label"] for c in lookup["lookup"]["items"]}
+        items = []
+        for endpoint in self.ids.get("endpoints") or ["search", "graduatesearch"]:
+            first, pages = 1, 0
+            while not self._cap(pages):
+                query = {"LanguageCode": "en", "SearchCriteria": [], "SearchParameters": {
+                    "FirstItem": first, "CountItem": self.page_size, "MatchedObjectDescriptor": self.FIELDS,
+                    "Sort": [{"Criterion": "PublicationStartDate", "Direction": "DESC"}]}}
+                try:
+                    data = self._json("GET", f"{api}/{endpoint}/", params={"data": json.dumps(query)})["SearchResult"]
+                except Exception as exc:
+                    self._partial(exc, len(items))
+                    break
+                batch = data.get("SearchResultItems") or []
+                items.extend(i["MatchedObjectDescriptor"] for i in batch)
+                first, pages = first + len(batch), pages + 1
+                if not batch or first > (data.get("SearchResultCountAll") or 0):
+                    break
+        return {"countries": countries, "items": items}
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = {}
+        for j in raw["items"]:
+            uri = j.get("PositionURI") or ""
+            posted = _iso(j.get("PublicationStartDate"))  # date only, parses naive
+            out[str(j["PositionID"])] = self._posting(
+                external_id=str(j["PositionID"]),
+                title=html.unescape(j.get("PositionTitle") or "").strip(),
+                locations=[", ".join(filter(None, [p.get("CityName"),
+                                                   raw["countries"].get(str(p.get("Country"))) or p.get("CountryName")]))
+                           for p in j.get("PositionLocation") or []],
+                url=uri if uri.startswith("http") else self.ids["job_url"].format(id=j["PositionID"]),
+                department=next((c["Name"] for c in j.get("JobCategory") or [] if c.get("Name")), None),
+                posted_at=posted and posted.replace(tzinfo=timezone.utc),
+            )
+        return list(out.values())
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
-    Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop,
+    Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop, Beesite,
 )}
