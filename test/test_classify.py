@@ -1,0 +1,121 @@
+"""ponytail check: run with `python -m test.test_classify` from the repo root (no network)."""
+from __future__ import annotations
+
+from scrapers.base import JobPosting
+from scrapers.classify import classify, role_family, seniority
+
+# (title, description, seniority, role_family)
+CASES = [
+    # English
+    ("Software Engineering Intern (Summer 2027)", None, "intern", "software"),
+    ("Quantitative Research Internship - London", None, "intern", "quant"),
+    ("Summer Analyst 2027 - Global Markets", None, "intern", "finance_business"),
+    ("Summer Associate - Investment Banking", None, "intern", "finance_business"),
+    ("Off-Cycle Internship, Equities Technology", None, "intern", "finance_business"),
+    ("Spring Week 2027 - Technology", None, "intern", "other"),
+    ("Industrial Placement - Embedded Software", None, "placement", "hardware_embedded"),
+    ("Year in Industry: Data Science", None, "placement", "data_ml"),
+    ("Software Engineer Placement Year 2027/28", None, "placement", "software"),
+    ("Graduate Software Engineer", None, "graduate", "software"),
+    ("Graduate Programme - Cyber Security", None, "graduate", "security"),
+    ("New Grad Software Engineer, Backend", None, "graduate", "software"),
+    ("Early Careers: Hardware Engineer", None, "graduate", "hardware_embedded"),
+    ("Technology Apprenticeship (Level 6)", None, "graduate", "other"),
+    ("Junior Quantitative Developer", None, "junior", "quant"),
+    ("Jr. Data Engineer", None, "junior", "data_ml"),
+    ("Entry-Level FPGA Engineer", None, "junior", "hardware_embedded"),
+    ("Software Engineer I", None, "junior", "software"),
+    ("Associate Product Manager", None, "junior", "product"),
+    ("Senior Software Engineer", None, "experienced", "software"),
+    ("Sr. Site Reliability Engineer", None, "experienced", "it_infra"),
+    ("Staff Machine Learning Engineer", None, "experienced", "data_ml"),
+    ("Principal Security Architect", None, "experienced", "security"),
+    ("Engineering Manager, Platform", None, "experienced", "other"),
+    ("Head of Research", None, "experienced", "research"),
+    ("VP, Equity Derivatives Trading", None, "experienced", "quant"),
+    ("Associate Director, Risk", None, "experienced", "finance_business"),
+    ("Lead DevOps Engineer", None, "experienced", "it_infra"),
+    ("Software Engineer (5+ years)", None, "experienced", "software"),
+    ("Backend Developer", "You bring 5+ years of professional experience with Go.", "experienced", "software"),
+    ("Backend Developer", "1-2 years of experience with Python.", "junior", "software"),
+    ("Software Engineer", "Join our graduate programme starting September 2027.", "graduate", "software"),
+    ("Product Owner", None, "unknown", "product"),
+    ("Research Scientist", None, "unknown", "research"),
+    # false positives
+    ("Associate - Fixed Income Sales", None, "unknown", "finance_business"),
+    ("Associate, Software Engineering", None, "unknown", "software"),
+    ("Data Scientist", "A graduate degree required in a quantitative field.", "unknown", "data_ml"),
+    ("Backend Engineer", "Previous internship experience is a plus.", "unknown", "software"),
+    ("Senior Working Student Data Analytics", None, "working_student", "data_ml"),
+    ("Senior Manager, Graduate Recruitment", None, "experienced", "finance_business"),
+    ("Internship Program Manager", None, "experienced", "other"),
+    ("Talent Acquisition Intern", None, "intern", "finance_business"),
+    ("Early Stage Venture Analyst", None, "unknown", "finance_business"),
+    # German
+    ("Praktikum Softwareentwicklung (m/w/d)", None, "intern", "software"),
+    ("Praktikant (w/m/d) Embedded Systems", None, "intern", "hardware_embedded"),
+    ("Werkstudent (m/w/d) Data Engineering", None, "working_student", "data_ml"),
+    ("Werkstudentin IT-Sicherheit", None, "working_student", "security"),
+    ("Masterarbeit: Radar Signal Processing", None, "intern", "other"),
+    ("Duales Studium Informatik 2027", None, "working_student", "software"),
+    ("Ausbildung Fachinformatiker Systemintegration", None, "graduate", "software"),
+    ("Trainee Programm IT (m/w/d)", None, "graduate", "other"),
+    ("Absolvent / Berufseinsteiger Softwareentwicklung", None, "graduate", "software"),
+    ("Teamleiter Softwareentwicklung", None, "experienced", "software"),
+    ("Softwareentwickler C++ (m/w/d)", "Mindestens 5 Jahre Berufserfahrung", "experienced", "software"),
+    # French
+    ("Stage - Ingénieur logiciel embarqué H/F", None, "intern", "hardware_embedded"),
+    ("Stagiaire Data Scientist", None, "intern", "data_ml"),
+    ("Alternance - Développeur Full Stack", None, "graduate", "software"),
+    ("VIE - Analyste Cybersécurité", None, "graduate", "security"),
+    ("Jeune diplômé - Ingénieur Réseaux", None, "graduate", "it_infra"),
+    ("Chef de projet informatique", None, "experienced", "software"),
+    # Italian
+    ("Stage Sviluppatore Software", None, "intern", "software"),
+    ("Tirocinio Data Analyst", None, "intern", "data_ml"),
+    ("Neolaureati - Programma Graduate", None, "graduate", "other"),
+    # Spanish
+    ("Prácticas Desarrollador Backend", None, "intern", "software"),
+    ("Becario/a Ciberseguridad", None, "intern", "security"),
+    ("Desarrollador Junior Java", None, "junior", "software"),
+    # Dutch
+    ("Stagiair Software Development", None, "intern", "software"),
+    ("Afstudeerstage Machine Learning", None, "intern", "data_ml"),
+    # Polish
+    ("Staż - Programista Python", None, "intern", "software"),
+    ("Praktykant / Praktykantka IT Support", None, "intern", "it_infra"),
+    ("Starszy Programista Java", None, "experienced", "software"),
+]
+
+
+def demo() -> None:
+    bad = [(t, (s, f), (seniority(t, d), role_family(t))) for t, d, s, f in CASES
+           if (seniority(t, d), role_family(t)) != (s, f)]
+    assert not bad, "\n".join(map(str, bad))
+    assert len(CASES) >= 60
+
+    p = JobPosting("acme", "1", "Graduate Software Engineer", None, None,
+                   locations=["London, United Kingdom", "München, Germany", "Remote - Germany", "New York, NY"])
+    c = classify(p, {"category": "defense", "tier": 1, "clearance": False})
+    assert c["country"] == "GB, DE" and c["city"] == "London, München", c
+    assert c["remote"] is True and c["requires_clearance"] is False and (c["category"], c["tier"]) == ("defense", 1)
+    assert c["seniority"] == "graduate" and c["role_family"] == "software"
+
+    # adapter value beats location text; single `location` used when `locations` is empty
+    p = JobPosting("acme", "2", "Intern", "Remote, Paris, France", None, remote=False)
+    assert classify(p)["remote"] is False and classify(p)["country"] == "FR"
+    assert classify(JobPosting("acme", "3", "Intern", None, None))["country"] is None
+
+    clear = lambda title, desc=None, entry=None: classify(JobPosting("a", "x", title, None, None, description=desc), entry)[
+        "requires_clearance"]
+    assert clear("Graduate Engineer", None, {"clearance": True})
+    assert clear("Graduate Systems Engineer (SC Clearance)")
+    assert clear("Intern", "Candidates must be eligible for DV clearance.")
+    assert clear("Praktikum", "Bereitschaft zur Sicherheitsüberprüfung (Ü2)")
+    assert clear("Stage", "Poste soumis à habilitation secret défense")
+    assert not clear("Intern - Disc Operations", "We use scikit-learn and sc tools.")
+    print("ok")
+
+
+if __name__ == "__main__":
+    demo()

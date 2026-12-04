@@ -27,3 +27,13 @@ GitHub when the loop was created: T01 handles both.
   docs/ats_report.md is the committed copy. Suite green.
 - Workday 429s: Salesforce, State Street stay unverified. I didn't add a new task because T18 already re-verifies them
   (named in T18 now). Tiny boards flagged: JetBrains, Mako, Quadrature (3 jobs each), Polars (1): probably the wrong board.
+
+## 2026-12-04T18:10Z T03
+- New scrapers/classify.py: seniority(title, description), role_family(title, department), classify(posting, entry)
+  -> dict {seniority, role_family, country, city, remote, requires_clearance, category, tier}. Pure, regex-based.
+- Decisions (spec ambiguous): apprenticeship/Ausbildung/alternance/VIE -> "graduate"; duales Studium -> "working_student";
+  thesis/Masterarbeit -> "intern"; plain bank "Associate" -> "unknown"; "N years experience" N>=3 experienced, 1-2 junior.
+  Description only counts for phrases about THIS job ("our internship", "graduate programme"), never bare words.
+- Early-careers words in recruiter titles ("Graduate Recruitment Manager", "Internship Program Manager") -> experienced.
+- country/city are comma-joined unique values from geo.locate over posting.locations (fallback: posting.location).
+- test/test_classify.py (71 titles EN/DE/FR/IT/ES/NL/PL + geo/remote/clearance), registered in CI. Whole suite green.

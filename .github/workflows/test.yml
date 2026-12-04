@@ -28,3 +28,4 @@ jobs:
           python -m test.test_http
           python -m test.test_ats_adapters
           python -m test.test_discover
+          python -m test.test_classify

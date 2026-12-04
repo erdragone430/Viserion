@@ -47,7 +47,8 @@ Background for all tasks: README.md, the status note at the end of this file,
 
 ## Stage B: make the feed work end to end with the adapters that exist
 
-- [ ] T03 Phase 5a: classifiers (scrapers/classify.py, pure functions, no network)
+- [x] T03 Phase 5a: classifiers (scrapers/classify.py, pure functions, no network)
+  - done: SHA scrapers/classify.py (seniority, role_family, classify); 71 table cases in test/test_classify.py
   - seniority: intern, working_student, placement, graduate, junior, experienced,
     unknown. Title first, then description when present. EN/DE/FR/IT/ES/NL/PL terms:
     Praktikum/Praktikant, Werkstudent, stage/stagiaire, tirocinio/stage,
