@@ -50,3 +50,14 @@ GitHub when the loop was created: T01 handles both.
   via CreateTable) instead of a v2 step. Any local DB already at v1 (.agent/tmp/dev.db) must be deleted/recreated.
 - test_feeds: helper titles "Job N" -> "Intern N" (unknown seniority is now suppressed in europe_tech).
 - test/test_europe_feed.py added + in CI. Whole suite green. README docs for EUROPE_REGISTRY_PATH left for T21.
+
+## 2026-12-04T19:05Z T05
+- notifier/telegram.py: format_europe_job (company [T<tier> · category], title, seniority tag, "📍 city (CC) · 🏠 Remote",
+  🔒 clearance, link; all HTML-escaped). notify_new_job dispatches on feed == "europe_tech"; Munich text byte-identical (tested).
+  digest_chunks(rows, header, feed) gets a europe line format (junior marked ▫️).
+- config/feeds.py europe_tech "flood_digest_over": 15. Decision: to make it per RUN (not per company), feeds with that key
+  skip the per-scraper deliver_pending in run_scraper; main() delivers them once after all scrapers (Munich unchanged: per scraper).
+  > 15 fresh pending rows -> grouped digest, rows marked sent per confirmed digest message.
+- deliver_pending orders by (priority, id): junior after the rest; Munich priority is NULL so its order is unchanged.
+- Tests: test_europe_feed (format/escaping/splitting/threshold/partial digest failure/main delivery order), test_feeds
+  europe runs now go through run_eu (scrape + deliver). Whole suite green.

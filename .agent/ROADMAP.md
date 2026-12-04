@@ -87,7 +87,8 @@ Background for all tasks: README.md, the status note at the end of this file,
     europe_tech run on fixtures + temp DB (auto-seed first run; then new intern →
     pending, senior → not stored, unknown → suppressed); Munich-unchanged regression.
 
-- [ ] T05 Phase 6: Europe message format and flood digest
+- [x] T05 Phase 6: Europe message format and flood digest
+  - done: 9951c74 format_europe_job + flood_digest_over=15 digest; europe_tech delivers once per run in main()
   - HTML-escaped Telegram message for europe_tech: company (+ tier/category tag),
     title, seniority tag (junior visibly lower priority), city/country, remote,
     clearance flag, link. Munich's format must not change.
