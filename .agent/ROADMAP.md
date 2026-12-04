@@ -1,0 +1,164 @@
+# Europe Tech feed: task queue for the autonomous loop
+
+Each loop iteration takes the FIRST task marked `- [ ]`, finishes it, and marks it.
+Markers:
+- `- [ ]` open
+- `- [x]` done. Add an indented line under it: `  - done: <short sha> <one-line note>`
+- `- [!]` blocked. Add an indented line: `  - blocked: <exact reason and what would unblock it>`.
+  The loop skips blocked tasks. Never mark a task blocked just because it is hard;
+  only for things you truly cannot do (missing credentials, a site that cannot be
+  reached after the retries described in RULES.md, a hard-constraint conflict).
+
+If a task is too big for one iteration, finish a coherent, tested slice, commit it,
+and split the remainder into a new `- [ ]` task directly below (with a clear scope).
+
+Background for all tasks: README.md, the status note at the end of this file,
+.agent/DECISIONS.md (decisions already made; follow them).
+
+---
+
+## Stage A: sync and the Phase 4 checkpoint
+
+- [ ] T01 Integrate any work that exists outside this branch
+  - `git fetch origin`. If `origin/feature/europe-phase5` exists, merge it into
+    feature/europe-feed (resolve conflicts, keep all tests green), then delete
+    nothing; just note the merge.
+  - Check whether these discovery fixes are already in scripts/discover_ats.py; implement
+    whichever are missing, with tests in test/test_discover.py:
+    unconfirmed slug guesses are dropped; Workday probes that hit 429 are kept as
+    "unverified"; the largest confirmed board wins; the browser fallback can neither
+    hang nor crash (hard timeout); URL fallback paths are tried when the registry URL
+    fails; Personio's .com domain is tried; dead hosts (DNS/connect failure) are
+    skipped; boards with fewer than 5 jobs are flagged.
+
+- [ ] T02 Full discovery run and ATS report
+  - Run scripts/discover_ats.py over all companies in targets/europe_tech.json
+    (create it from the example if missing ONLY if a full company list exists
+    somewhere in the repo or targets/; otherwise mark blocked: the 157-company list
+    must be provided).
+  - Produce scripts/out/ats_report.md: counts per ATS; verified / unverified /
+    custom_needed / failed per tier; the custom_needed and failed companies by tier
+    with their detected platform. Copy it to docs/ats_report.md and commit that copy
+    (scripts/out/ is gitignored).
+  - Workday 429s: respect the per-host gate; if Workday tenants stay rate-limited,
+    leave them "unverified" and add a follow-up task to re-verify them at the end.
+
+## Stage B: make the feed work end to end with the adapters that exist
+
+- [ ] T03 Phase 5a: classifiers (scrapers/classify.py, pure functions, no network)
+  - seniority: intern, working_student, placement, graduate, junior, experienced,
+    unknown. Title first, then description when present. EN/DE/FR/IT/ES/NL/PL terms:
+    Praktikum/Praktikant, Werkstudent, stage/stagiaire, tirocinio/stage,
+    prácticas/becario, stagiair, staż/praktykant, industrial placement, year in
+    industry, graduate/trainee/graduate programme, new grad, early careers, summer
+    analyst/associate, off-cycle, spring week, apprenticeship/Ausbildung/duales Studium.
+    experienced = senior/sr/lead/principal/staff/manager/director/head of/VP/
+    Associate Director/"x+ years". False positives to handle: "Associate" at banks is
+    not entry level; "Senior Working Student" is a working student; "graduate degree
+    required" in a description is not a graduate role.
+  - role_family: software, data_ml, quant, hardware_embedded, security, it_infra,
+    product, research, finance_business, other.
+  - country/city via scrapers/geo.py over every posting.locations entry (ISO-2,
+    comma-joined); remote (adapter value, else "remote" in location text);
+    requires_clearance (registry "clearance" flag OR SC/DV/security clearance/
+    Sicherheitsüberprüfung/habilitation keywords); category/tier from the registry.
+  - Table-driven tests with at least 60 realistic titles across those languages,
+    including the false positives. New test file registered in CI.
+
+- [ ] T04 Phase 5b: notify policy + registry wiring
+  - Policy for europe_tech (keys in config/feeds.py, read by the scheduler):
+    intern/working_student/placement/graduate → stored, notified; junior → stored,
+    notified, lower priority (store a priority value for Phase 6); experienced →
+    not stored; unknown → stored with notify_status "suppressed"; postings with no
+    Europe/UK location → dropped unless the adapter is region_prefiltered.
+  - The deactivation guard and scraper_health.last_job_count use the count after
+    this filter.
+  - Registry loader (e.g. targets/europe_registry.py): reads targets/europe_tech.json
+    (path configurable; missing file = feed is a no-op), keeps entries with status
+    "verified" and an ats that has an adapter, builds it from entry["ids"], applies
+    host_limits to the HTTP client's per-host gate, logs and skips the rest. Plug it
+    into FEED_SCRAPERS["europe_tech"]; Munich still always runs first.
+  - --company and --dry-run work for europe_tech.
+  - Tests: loader (verified, custom_needed, unknown ats, missing file); end-to-end
+    europe_tech run on fixtures + temp DB (auto-seed first run; then new intern →
+    pending, senior → not stored, unknown → suppressed); Munich-unchanged regression.
+
+- [ ] T05 Phase 6: Europe message format and flood digest
+  - HTML-escaped Telegram message for europe_tech: company (+ tier/category tag),
+    title, seniority tag (junior visibly lower priority), city/country, remote,
+    clearance flag, link. Munich's format must not change.
+  - Flood control: if a run would send more than N (config, default 15) messages to
+    one chat, send one grouped digest instead (grouped by company, links included,
+    split under Telegram's 4096-char limit); jobs in it become "sent" only after
+    Telegram confirms each digest message.
+  - Tests for format, escaping, splitting and the digest threshold.
+
+- [ ] T06 Phase 7: scheduling, interval gate, run logs
+  - Per-feed minimum interval (config; europe_tech default 3h, munich unchanged: every
+    run) so the single hourly cron can drive both feeds.
+  - A run log table or file: per run and feed: start/end, scrapers ok/failed,
+    postings fetched/kept/new, messages sent; keep 30 days.
+  - D2 default (see DECISIONS.md): README gets the final flock cron line(s) and an
+    equivalent systemd timer as an alternative. Do not touch any server.
+
+- [ ] T07 Live dry run of both feeds (local, no Telegram)
+  - Using a throwaway local DB (never data/jobs.db of production), run
+    `python scheduler_entrypoint.py --dry-run` for munich and europe_tech.
+  - Munich identity check: run the munich dry run on `main` (git worktree) and on this
+    branch; the sets of (company, external_id) must be identical. Record both counts in
+    the done note. A difference is a hard-constraint failure: fix it before anything else.
+  - Fix any adapter that crashes or returns 0 for a verified company (or downgrade it
+    to unverified with a note).
+
+## Stage C: coverage (custom adapters), in this order
+
+For every adapter: built on scrapers/http.py, Europe filtering, early-career search
+terms where the platform supports search, verified live against at least one real
+company, anonymized fixtures + tests in test/test_ats_adapters.py, registry entries
+updated (status verified) for the companies it covers. Respect robots.txt.
+
+- [ ] T08 Personio XML adapter
+- [ ] T09 Workable adapter
+- [ ] T10 Teamtailor adapter (an RSS endpoint was found on KNDS UK)
+- [ ] T11 Europe Workday adapters for Airbus, Microsoft, SAP, IBM (D1: fresh Europe
+  entries on the new client; do NOT modify the disabled Munich scrapers). Microsoft/IBM
+  may not be Workday: use whatever their careers site really uses (Eightfold, custom API).
+- [ ] T12 iCIMS adapter (SIG, Arm, Booking.com)
+- [ ] T13 Avature adapter (Goldman Sachs, Bank of America); per-company config is fine
+- [ ] T14 SuccessFactors adapter (Deutsche Börse, Hensoldt)
+- [ ] T15 Beesite adapter (Deutsche Bank)
+- [ ] T16 Taleo adapter (Société Générale)
+- [ ] T17 Meta (Playwright, last). If Playwright cannot run headless here, mark blocked.
+- [ ] T18 Re-run discovery for everything still unverified or failed (incl. Workday
+  tenants that were rate-limited in T02); update docs/ats_report.md with the final
+  coverage numbers (best effort, reported; target 75% of tier 1+2).
+
+## Stage D: finish
+
+- [ ] T19 Phase 8: dashboard: add the europe_tech feed (filter by feed, seniority,
+  country, category/tier; scraper health per feed incl. seeded_at and incomplete runs).
+  Munich view must keep working.
+- [ ] T20 Phase 9: remaining tests; every test file registered in CI; whole suite green.
+- [ ] T21 Phase 10: docs and final report
+  - README: Europe feed setup, registry format, discovery workflow, notify policy,
+    deploy + rollback, scheduling.
+  - docs/FINAL_REPORT.md: what was built, coverage table, known gaps, open risks
+    (incl. the robots.txt finding below), and the exact deploy steps for the owner.
+- [ ] T22 Final verification: full test suite; T07's live dry runs again; Munich identity
+  check again; then write .agent/DONE with a 10-line summary.
+
+---
+
+## Status note carried over (2026-12-03)
+
+- Workday rate-limits per client IP across all companies on the platform; requests are
+  gated per platform domain. Microsoft and Airbus 429s are rate limiting, not blocking.
+- Oracle paging is only stable with sortBy=POSTING_DATES_DESC.
+- Workday search on Airbus: `intern` is fuzzy (returns the capped 2000); quoted
+  "internship", graduate, werkstudent and praktikum are precise. Big tenants also need
+  country facets.
+- robots.txt disallows the Google careers results page and the root of
+  jobs.infineon.com, both fetched by the existing MUNICH scrapers. Do not change Munich;
+  list it in FINAL_REPORT.md as an owner decision.
+- First discovery run (before fixes): 72 verified, 70 custom_needed, 7 failed,
+  7 unverified (~50% of tier 1+2 covered).
