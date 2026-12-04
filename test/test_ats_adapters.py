@@ -157,8 +157,21 @@ def demo() -> None:
     assert ps[2].url == "https://apply.workable.com/j/AAAA000003"
     assert [classify(p)["country"] for p in ps] == ["GB", "FR", None]
 
+    # Teamtailor RSS: tt:locations city + country name, remoteStatus "fully" = remote
+    rss = Resp()
+    rss.content = (FIX / "teamtailor/jobs.rss").read_bytes()
+    ps, calls = run(ats.Teamtailor("acme", subdomain="acme"), rss)
+    assert calls == [("GET", "https://acme.teamtailor.com/jobs.rss", None)], calls
+    assert [p.external_id for p in ps] == [f"00000000-0000-4000-8000-00000000000{i}" for i in (1, 2, 3)]
+    assert [p.locations for p in ps] == [["Stockport, United Kingdom", "Göteborg, Sweden"], ["Germany"], ["HQ"]]
+    assert [p.remote for p in ps] == [False, True, False] and [p.department for p in ps] == ["Engineering", None, "Sales"]
+    assert ps[0].posted_at.isoformat() == "2026-11-30T12:59:39+01:00" and ps[2].posted_at is None
+    assert ps[0].description == "Join our graduate scheme & build things.", ps[0].description
+    assert ps[1].description is None and ps[0].url.endswith("/jobs/1000001-graduate-software-engineer")
+    assert [classify(p)["country"] for p in ps] == ["GB, SE", "DE", None], [classify(p)["country"] for p in ps]
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
-                                 "recruitee", "personio", "workable"}
+                                 "recruitee", "personio", "workable", "teamtailor"}
     print("ok")
 
 

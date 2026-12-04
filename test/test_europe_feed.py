@@ -40,7 +40,7 @@ REGISTRY = {
          "ids": {"host": "wd.wd3.myworkdayjobs.com", "tenant": "wd", "site": "Ext",
                  "applied_facets": {"locationCountry": ["x"]}}},
         {"slug": "custom", "ats": "custom", "status": "custom_needed"},
-        {"slug": "tt", "ats": "teamtailor", "ids": {"x": 1}, "status": "verified"},  # no adapter (yet)
+        {"slug": "tt", "ats": "nosuchats", "ids": {"x": 1}, "status": "verified"},  # no adapter
         {"slug": "unv", "ats": "workday", "ids": {}, "status": "unverified"},
         {"slug": "noats", "status": "failed"},
     ],

@@ -128,7 +128,8 @@ updated (status verified) for the companies it covers. Respect robots.txt.
   - done: 1a4cf68 ats.Personio (ids subdomain/tld/country); live 1komma5grad 354 postings; no registry company is on Personio today (Agile Robots board 404)
 - [x] T09 Workable adapter
   - done: 2189dda ats.Workable (ids account, widget API); live starling-bank 45 / huggingface 9; no registry company is on Workable today
-- [ ] T10 Teamtailor adapter (an RSS endpoint was found on KNDS UK)
+- [x] T10 Teamtailor adapter (an RSS endpoint was found on KNDS UK)
+  - done: SHA ats.Teamtailor (ids subdomain, jobs.rss); live kndsuk 14 (all GB) / polestar 15; registry now loads 77 scrapers
 - [ ] T11 Europe Workday adapters for Airbus, Microsoft, SAP, IBM (D1: fresh Europe
   entries on the new client; do NOT modify the disabled Munich scrapers). Microsoft/IBM
   may not be Workday: use whatever their careers site really uses (Eightfold, custom API).

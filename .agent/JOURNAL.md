@@ -116,3 +116,14 @@ GitHub when the loop was created: T01 handles both.
   0 jobs (v3) or 404, so discovery's "fewer than 5 jobs" flag matters for Workable slug guesses.
 - Registry: no company is on Workable; discover_ats SUPPORTED now only lists teamtailor as pending.
 - Fixture test/fixtures/workable/widget.json + test in test_ats_adapters. Whole suite green.
+
+## 2026-12-04T22:10Z T10
+- scrapers/ats.py Teamtailor: GET {subdomain}.teamtailor.com/jobs.rss (robots allows; disallows only /app/, /jobs/internal/
+  etc.), stdlib ElementTree, unpaginated (?page=2 returns the same list; polestar RSS 15 = 15 job links on /jobs).
+  external_id = guid (UUID), locations "City, Country name" from tt:location (fallback tt:name), remote = remoteStatus
+  "fully" (none/onsite/hybrid -> False), posted_at from RFC 822 pubDate, description = stripped HTML (2000 chars).
+- Live: kndsuk 14 (all GB, all seniority unknown -> stored suppressed), polestar 15 (intern 2, mixed EU + Korea/None).
+- Registry: knds_deutschland -> kndsuk is the KNDS UK subsidiary board (company name shows as KNDS Deutschland);
+  knds.de/karriere itself not identified -> T18 should check it. load_scrapers now builds 77.
+- discover_ats SUPPORTED = set(ADAPTERS) (no pending platforms left). test_europe_feed's "no adapter" case uses a fake ats.
+- Fixture test/fixtures/teamtailor/jobs.rss + test in test_ats_adapters. Whole suite green.

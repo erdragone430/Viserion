@@ -23,6 +23,7 @@ import html
 import logging
 import re
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 from xml.etree import ElementTree
 
@@ -537,6 +538,47 @@ class Workable(AtsAdapter):
         ) for code, j in jobs.items()]
 
 
+class Teamtailor(AtsAdapter):
+    """ids: subdomain.
+
+    Verified 2026-12-04 (robots.txt only disallows /app/, /messages/, /jobs/internal/ etc.):
+    GET https://{subdomain}.teamtailor.com/jobs.rss -> one unpaginated RSS 2.0 document (?page=2 returns
+    the same list; polestar 15 = the 15 job links of /jobs). item{title, description (HTML), pubDate
+    (RFC 822), link, remoteStatus (none/onsite/hybrid/fully), guid (UUID),
+    tt:locations/tt:location{tt:name, tt:city, tt:country (full name)}, tt:department}.
+    """
+    ats = "teamtailor"
+    NS = "{https://teamtailor.com/locations}"
+
+    def fetch_raw(self) -> Any:
+        resp = session().get(f"https://{self.ids['subdomain']}.teamtailor.com/jobs.rss")
+        resp.raise_for_status()
+        return resp.content
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        t = self.NS
+        out = []
+        for item in ElementTree.fromstring(raw).iter("item"):
+            locations = [", ".join(filter(None, [(loc.findtext(f"{t}city") or "").strip(),
+                                                 (loc.findtext(f"{t}country") or "").strip()]))
+                         or loc.findtext(f"{t}name") or "" for loc in item.iter(f"{t}location")]
+            status = (item.findtext("remoteStatus") or "").strip()
+            text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", item.findtext("description") or ""))).strip()
+            pub = item.findtext("pubDate")
+            out.append(self._posting(
+                external_id=item.findtext("guid").strip(),
+                title=(item.findtext("title") or "").strip(),
+                locations=locations,
+                url=(item.findtext("link") or "").strip() or None,
+                department=(item.findtext(f"{t}department") or "").strip() or None,
+                posted_at=parsedate_to_datetime(pub) if pub else None,
+                remote=(status == "fully") if status else None,
+                description=text[:2000] or None,
+            ))
+        return out
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
+    Teamtailor,
 )}
