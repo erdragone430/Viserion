@@ -37,7 +37,7 @@ _JUNIOR = _rx(r"junior", r"j[uú]nior", r"jr\.?", r"entry[- ]level", r"young pro
 _EXPERIENCED = _rx(r"senior", r"s[eé]nior", r"sr\.?", r"lead", r"principal", r"staff", r"manager", r"director\w*",
                    r"head of", r"vp", r"vice president", r"associate director", r"leiter\w*", r"teamleiter\w*",
                    r"leitung", r"responsable", r"responsabile", r"direttore", r"jefe", r"kierownik", r"starszy",
-                   r"chef de \w+", r"architect")
+                   r"chef de \w+", r"architect", r"experienced hires?")
 # early-careers words in a recruiter/programme-owner title ("Graduate Recruitment Manager") are not the role
 _RECRUITING = _rx(r"recruit\w*", r"talent acquisition", r"head of", r"program(?:me)? (?:manager|coordinator|lead)")
 _YEARS = re.compile(r"(\d{1,2})\s*(?:\+|-\s*\d+)?\s*(?:years?|yrs|jahre\w*|ans|anni|años|lat)\b"

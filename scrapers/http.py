@@ -46,6 +46,8 @@ MAX_RETRY_AFTER_S = 120  # a server asking for more than this is effectively dow
 HOST_LIMITS: dict[str, tuple[int, float]] = {
     "myworkdayjobs.com": (1, 6.0),
     "careers.microsoft.com": (1, 4.0),
+    "sig.com": (1, 5.0),  # robots.txt crawl-delay: 5 (iCIMS Jibe sites)
+    "booking.com": (1, 5.0),
 }
 
 

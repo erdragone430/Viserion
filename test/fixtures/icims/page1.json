@@ -1,0 +1,4 @@
+{"totalCount": 3, "count": 3, "jobs": [
+ {"data": {"req_id": "10001", "slug": "10001", "title": "Quantitative Trading Intern (Summer 2027)", "description": "<p>Join our <strong>trading</strong> team &amp; learn.</p>", "city": "Dublin", "state": null, "country": "Ireland", "country_code": "IE", "multipleLocations": false, "categories": [{"name": "Interns"}], "department": "", "posted_date": "2026-12-03T22:18:00+0000", "meta_data": {"canonical_url": "https://careers.example.com/jobs/10001?lang=en-us"}}},
+ {"data": {"req_id": "10002", "slug": "10002", "title": "Graduate Software Engineer", "description": "", "city": "Lisbon", "state": "Lisboa", "country": "Portugal", "country_code": "PT", "multipleLocations": true, "additional_locations": [{"city": "Faro", "state": "Faro", "country": "Portugal"}, {"state": "Porto", "country": "Portugal"}], "categories": [], "department": "Engineering", "posted_date": "2026-12-01T09:00:00+0000", "meta_data": {}}}
+]}

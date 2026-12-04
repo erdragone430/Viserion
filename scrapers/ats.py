@@ -637,7 +637,111 @@ class IbmCareers(AtsAdapter):
         return out
 
 
+def _text(html_fragment: str | None) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", html_fragment or ""))).strip()
+
+
+class Icims(AtsAdapter):
+    """ids: host (the iCIMS career site, e.g. "careers.example.com").
+
+    iCIMS "Jibe" career sites (the public front end of iCIMS boards; the classic *.icims.com portals
+    disallow all crawling in robots.txt). Verified 2026-12-04 (robots.txt Allow: /, crawl-delay 5):
+    GET https://{host}/api/jobs?page=N&limit=100 (1-based) -> {totalCount, jobs[{data{req_id, title,
+    description (HTML), city, state, country (name), additional_locations[{city, country}],
+    multipleLocations, categories[{name}], posted_date "2026-12-03T22:18:00+0000", meta_data{canonical_url}}}]}.
+    Live: careers.sig.com 269, jobs.booking.com 120 (worldwide; Europe scoping is the classifier's).
+    """
+    ats = "icims"
+    page_size = 100
+
+    def fetch_raw(self) -> Any:
+        jobs, page = [], 1
+        while not self._cap(page - 1):
+            try:
+                data = self._json("GET", f"https://{self.ids['host']}/api/jobs",
+                                  params={"page": page, "limit": self.page_size})
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                break
+            batch = [j["data"] for j in data.get("jobs") or []]
+            jobs.extend(batch)
+            if len(batch) < self.page_size or len(jobs) >= (data.get("totalCount") or 0):
+                break
+            page += 1
+        return jobs
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for d in raw:
+            places = [d] + (d.get("additional_locations") or [])
+            text = _text(d.get("description"))
+            out.append(self._posting(
+                external_id=str(d["req_id"]),
+                title=(d.get("title") or "").strip(),
+                locations=[", ".join(filter(None, [p.get("city") or p.get("state"), p.get("country")]))
+                           for p in places],
+                url=((d.get("meta_data") or {}).get("canonical_url") or "").split("?")[0]
+                or f"https://{self.ids['host']}/jobs/{d['req_id']}",
+                department=((d.get("categories") or [{}])[0].get("name") or d.get("department") or "").strip() or None,
+                posted_at=_iso(d.get("posted_date")),
+                description=text[:2000] or None,
+            ))
+        return out
+
+
+class TalentBrew(AtsAdapter):
+    """ids: host, org_id, countries ({country name: GeoNames id}, as in the site's /location/ sitemap URLs).
+
+    Radancy TalentBrew career sites. robots.txt disallows /search-jobs/ (the search and its AJAX), so this
+    walks the server-rendered country pages the sitemap lists instead:
+    GET https://{host}/location/{country-slug}-jobs/{org_id}/{geonames_id}/2/{page} (15 cards per page,
+    data-total-pages on the results section). Card: <a href="/job/..." data-job-id>title</a>,
+    <span class="location">City, Country | Multiple locations</span>, <span class="category">. No dates.
+    A job listed under several countries is merged; "Multiple locations" becomes the page's country.
+    Verified 2026-12-04 on careers.arm.com (org 33099; UK 102 jobs = 7 pages).
+    ponytail: countries are fixed in the registry; a country Arm starts hiring in is missed until added.
+    """
+    ats = "talentbrew"
+    region_prefiltered = True
+    CARD = re.compile(r'<a[^>]*href="(/job/[^"]+)"[^>]*data-job-id="(\d+)"[^>]*>(.*?)</a>(.*?)</li>', re.S)
+
+    def fetch_raw(self) -> Any:
+        host, org = self.ids["host"], self.ids["org_id"]
+        pages, requests = [], 0
+        for country, geo_id in self.ids["countries"].items():
+            slug = re.sub(r"[^a-z0-9]+", "-", country.lower()).strip("-")
+            page, total = 1, 1
+            while page <= total:
+                if self._cap(requests):
+                    return pages
+                try:
+                    resp = session().get(f"https://{host}/location/{slug}-jobs/{org}/{geo_id}/2/{page}")
+                    resp.raise_for_status()
+                except Exception as exc:
+                    self._partial(exc, len(pages))
+                    break  # next country
+                requests += 1
+                pages.append((country, resp.text))
+                m = re.search(r'data-total-pages="(\d+)"', resp.text)
+                total = int(m.group(1)) if m else 1
+                page += 1
+        return pages
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        jobs: dict[str, dict] = {}
+        for country, page in raw:
+            for href, job_id, title, rest in self.CARD.findall(page):
+                loc = re.search(r'class="location">(.*?)</span>', rest, re.S)
+                cat = re.search(r'class="category">(.*?)</span>', rest, re.S)
+                loc = _text(loc.group(1)) if loc else ""
+                job = jobs.setdefault(job_id, {"title": _text(title), "url": f"https://{self.ids['host']}{href}",
+                                               "department": _text(cat.group(1)) if cat else None, "locations": []})
+                job["locations"].append(loc if loc and loc.lower() != "multiple locations" else country)
+        return [self._posting(external_id=job_id, title=j["title"], locations=j["locations"], url=j["url"],
+                              department=j["department"] or None) for job_id, j in jobs.items()]
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
-    Teamtailor, IbmCareers,
+    Teamtailor, IbmCareers, Icims, TalentBrew,
 )}

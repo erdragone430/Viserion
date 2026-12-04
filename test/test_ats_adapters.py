@@ -183,8 +183,47 @@ def demo() -> None:
     assert [classify(p)["country"] for p in ps] == ["DE", "GB", "FR"] and classify(ps[0])["city"] == "Ehningen"
     assert [classify(p)["seniority"] for p in ps[:2]] == ["working_student", "graduate"]
 
+    # iCIMS Jibe: 1-based pages, primary + additional locations, canonical url (or /jobs/<id>)
+    ps, calls = run(ats.Icims("acme", host="careers.example.com"), load("icims/page1.json"), load("icims/page2.json"),
+                    page_size=2)
+    assert calls == [("GET", "https://careers.example.com/api/jobs", {"page": 1, "limit": 2}),
+                     ("GET", "https://careers.example.com/api/jobs", {"page": 2, "limit": 2})], calls
+    assert [p.external_id for p in ps] == ["10001", "10002", "10003"]
+    assert ps[1].locations == ["Lisbon, Portugal", "Faro, Portugal", "Porto, Portugal"], ps[1].locations
+    assert [p.url for p in ps] == ["https://careers.example.com/jobs/10001", "https://careers.example.com/jobs/10002",
+                                   "https://careers.example.com/acme/jobs/10003"]
+    assert [p.department for p in ps] == ["Interns", "Engineering", "Experienced Professionals"]
+    assert ps[0].posted_at.isoformat() == "2026-12-03T22:18:00+00:00" and ps[2].posted_at is None
+    assert ps[0].description == "Join our trading team & learn." and ps[1].description is None
+    assert [classify(p)["country"] for p in ps] == ["IE", "PT", None]
+    assert [classify(p)["seniority"] for p in ps] == ["intern", "graduate", "experienced"]
+
+    # TalentBrew: per-country location pages, data-total-pages, merge across countries, "Multiple locations"
+    def page(name):
+        r = Resp()
+        r.text = (FIX / f"talentbrew/{name}.html").read_text()
+        return r
+    tb = lambda: ats.TalentBrew("acme", host="careers.example.com", org_id="33099",
+                                countries={"United Kingdom": 2635167, "France": 3017382})
+    a = tb()
+    ps, calls = run(a, page("uk1"), page("uk2"), page("fr1"))
+    assert [c[1] for c in calls] == ["https://careers.example.com/location/united-kingdom-jobs/33099/2635167/2/1",
+                                     "https://careers.example.com/location/united-kingdom-jobs/33099/2635167/2/2",
+                                     "https://careers.example.com/location/france-jobs/33099/3017382/2/1"], calls
+    assert [p.external_id for p in ps] == ["900001", "900002", "900003"] and a.region_prefiltered
+    assert [p.locations for p in ps] == [["Cambridge, United Kingdom"], ["United Kingdom", "France"],
+                                         ["Manchester, United Kingdom"]], [p.locations for p in ps]
+    assert ps[1].title == "Verification Engineer & Lead" and ps[0].department == "Software Engineering"
+    assert ps[0].url == "https://careers.example.com/job/cambridge/graduate-software-engineer/33099/900001"
+    assert [classify(p)["country"] for p in ps] == ["GB", "GB, FR", "GB"] and not a.incomplete
+    # a later country failing keeps what was fetched and marks the run incomplete
+    a = tb()
+    ps, _ = run(a, page("uk1"), page("uk2"), Resp(error=RuntimeError("503")))
+    assert len(ps) == 3 and a.incomplete
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
-                                 "recruitee", "personio", "workable", "teamtailor", "ibm"}
+                                 "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
+                                 "talentbrew"}
     print("ok")
 
 

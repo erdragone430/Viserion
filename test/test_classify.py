@@ -31,6 +31,7 @@ CASES = [
     ("Staff Machine Learning Engineer", None, "experienced", "data_ml"),
     ("Principal Security Architect", None, "experienced", "security"),
     ("Engineering Manager, Platform", None, "experienced", "other"),
+    ("Quantitative Developer | Experienced Hire", None, "experienced", "quant"),
     ("Head of Research", None, "experienced", "research"),
     ("VP, Equity Derivatives Trading", None, "experienced", "quant"),
     ("Associate Director, Risk", None, "experienced", "finance_business"),
