@@ -130,7 +130,8 @@ registry makes the feed a no-op.
   `request_budget`). See `targets/europe_tech.example.json` for more shapes.
 - `status`: only `verified` entries with a known `ats` become scrapers
   (`targets/europe_registry.py`); `unverified`, `custom_needed`, `failed`,
-  `covered` are skipped and logged.
+  `covered`, `blocked` (set by hand: robots/ToS or bot protection, see docs/tier1_recheck.md)
+  are skipped and logged.
 - `category` / `tier` / `clearance` go into the classified posting.
 - `locked: true` stops discovery from rewriting the entry (set it on anything fixed by hand).
 

@@ -1,22 +1,23 @@
-# ATS discovery report — 2026-12-04T20:11:20Z
+# ATS discovery report — 2026-12-05T14:48:47Z
 
 156 companies (+1 covered by another entry).
 
 | status | count |
 |---|---|
-| verified | 94 |
-| custom_needed | 57 |
-| failed | 5 |
+| verified | 99 |
+| custom_needed | 50 |
+| failed | 4 |
+| blocked | 3 |
 
 | ATS (verified + unverified) | count |
 |---|---|
-| greenhouse | 40 |
+| greenhouse | 42 |
 | ashby | 18 |
-| workday | 9 |
+| workday | 10 |
 | smartrecruiters | 5 |
+| eightfold | 5 |
 | successfactors | 3 |
 | lever | 3 |
-| eightfold | 3 |
 | icims | 2 |
 | oracle | 2 |
 | jobshop | 1 |
@@ -31,14 +32,14 @@
 
 | tier | verified | unverified | custom_needed | failed | other |
 |---|---|---|---|---|---|
-| 1 | 23 | 0 | 15 | 2 | 0 |
+| 1 | 28 | 0 | 8 | 1 | 3 |
 | 2 | 45 | 0 | 18 | 1 | 0 |
 | 3 | 26 | 0 | 24 | 2 | 0 |
 
-- Tier 1: 23/40 verified with a built adapter (57%)
+- Tier 1: 28/40 verified with a built adapter (70%)
 - Tier 2: 45/64 verified with a built adapter (70%)
 - Tier 3: 26/52 verified with a built adapter (50%)
-- **Tier 1+2: 68/104 (65%)**
+- **Tier 1+2: 73/104 (70%)**
 
 ## Check: verified but tiny board (< 5 jobs) — may be a subsidiary / regional board, not the main one
 
@@ -52,21 +53,14 @@
 
 | tier | company | category | ATS | Munich scraper | notes |
 |---|---|---|---|---|---|
-| 1 | Amazon / AWS | software | custom | yes | no known ATS signature on the careers pages; unconfirmed slug guesses (not used): personio:amazon (3 jobs) |
-| 1 | Apple | software | custom | yes | no known ATS signature on the careers pages |
-| 1 | Bloomberg | exchange_fintech | custom |  | no known ATS signature on the careers pages; HTTP 403 https://www.bloomberg.com/company/careers/ |
-| 1 | CedarDB | database | custom |  | no known ATS signature on the careers pages; HTTP 404 https://cedardb.com/jobs/; registry URL failed, used https://cedardb.com/ |
-| 1 | Citadel | quant_trading | custom |  | no known ATS signature on the careers pages; HTTP 403 https://www.citadel.com/careers/open-opportunities/ |
-| 1 | Citadel Securities | quant_trading | custom |  | no known ATS signature on the careers pages; HTTP 403 https://www.citadelsecurities.com/careers/open-opportunities/ |
-| 1 | D. E. Shaw | quant_trading | custom |  | no known ATS signature on the careers pages |
-| 1 | G-Research | quant_trading | custom |  | no known ATS signature on the careers pages |
-| 1 | Google DeepMind | ai_lab | custom |  | no known ATS signature on the careers pages |
+| 1 | Amazon / AWS | software | custom | yes | T28: own JSON API www.amazon.jobs/en/search.json (Munich scraper uses it; country/location params); dedicated adapter T29 |
+| 1 | Apple | software | custom | yes | T28: own site jobs.apple.com (search per location slug, e.g. ?location=united-kingdom-GBR; JSON search API behind it); dedicated adapter T29 |
+| 1 | Bloomberg | exchange_fintech | custom |  | T28: listings on Avature: bloomberg.avature.net/careers/SearchJobs (robots allows /careers); dedicated Avature adapter T30 |
+| 1 | CedarDB | database | custom |  | T28: no job listings: 'Join the Team' is a mailto (contact@cedardb.com); watcher only (T33), https://cedardb.com/about/ |
+| 1 | D. E. Shaw | quant_trading | custom |  | T28: own Next.js site: deshaw.com/careers embeds every posting in __NEXT_DATA__ (regularJobs + internships, office per job; London 5 of 93); one request, dedicated adapter or watcher |
 | 1 | Meta | software | custom | yes | no known ATS signature on the careers pages; HTTP 400 https://www.metacareers.com/jobs; recruitee:meta belongs to 'Addis Ababa University', not this company |
-| 1 | Morgan Stanley | bank | custom |  | no known ATS signature on the careers pages; HTTP 404 https://www.morganstanley.com/careers/; HTTP 404 https://www.morganstanley.com/careers/students-graduates; registry URL failed, used https://www.morganstanley.com/car |
-| 1 | NVIDIA | software | custom |  | no known ATS signature on the careers pages |
-| 1 | Optiver | quant_trading | custom |  | no known ATS signature on the careers pages |
-| 1 | Quantum Systems | defense | custom |  | no known ATS signature on the careers pages; HTTP 403 https://quantum-systems.com/careers/; unconfirmed slug guesses (not used): ashby:quantum (20 jobs) |
-| 1 | Two Sigma | quant_trading | custom |  | no known ATS signature on the careers pages |
+| 1 | Quantum Systems | defense | custom |  | T28: quantum-systems.com/careers HTTP 403 (plain) / 522 (browser): Cloudflare; no ATS found by guesses (ashby 'quantum' is another company). T32 decides; blocked if bot protection is the only way in |
+| 1 | Two Sigma | quant_trading | custom |  | T28: listings on Avature: careers.twosigma.com/careers/OpenRoles, JobDetail/<slug>/<id> (robots allows /careers); same Avature adapter as Bloomberg (T30) |
 | 2 | BAE Systems | defense | custom |  | no known ATS signature on the careers pages; HTTP 403 https://www.baesystems.com/en/careers |
 | 2 | Confluent | database | custom |  | no known ATS signature on the careers pages |
 | 2 | DuckDB Labs | database | custom |  | no known ATS signature on the careers pages |
@@ -115,7 +109,6 @@
 | tier | company | category | ATS | Munich scraper | notes |
 |---|---|---|---|---|---|
 | 1 | Google | software | — | yes | careers pages unreachable, no API guess matched; robots.txt disallows https://www.google.com/about/careers/applications/jobs/results/ |
-| 1 | Qube Research & Technologies | quant_trading | — |  | careers pages unreachable, no API guess matched; fetch failed https://www.qube-rt.com/careers: ConnectionError; render: Error |
 | 2 | Da Vinci Trading | quant_trading | — |  | careers pages unreachable, no API guess matched; fetch failed https://www.davincitrading.com/careers/: ConnectionError; render: Error |
 | 3 | BMW Group | software | — |  | careers pages unreachable, no API guess matched; fetch failed https://www.bmwgroup.jobs/: ConnectionError; render timed out after 90s: https://www.bmwgroup.jobs/ |
 | 3 | BNP Paribas | bank | — |  | careers pages unreachable, no API guess matched; HTTP 403 https://group.bnpparibas/en/careers |
@@ -124,28 +117,24 @@
 
 | tier | company | status | ATS | identifiers | jobs |
 |---|---|---|---|---|---|
+| 1 | Citadel | blocked | custom |  | — |
+| 1 | Citadel Securities | blocked | custom |  | — |
+| 1 | Google DeepMind | blocked | custom |  | — |
 | 1 | Amazon / AWS | custom_needed | custom |  | — |
 | 1 | Apple | custom_needed | custom |  | — |
 | 1 | Bloomberg | custom_needed | custom |  | — |
 | 1 | CedarDB | custom_needed | custom |  | — |
-| 1 | Citadel | custom_needed | custom |  | — |
-| 1 | Citadel Securities | custom_needed | custom |  | — |
 | 1 | D. E. Shaw | custom_needed | custom |  | — |
-| 1 | G-Research | custom_needed | custom |  | — |
-| 1 | Google DeepMind | custom_needed | custom |  | — |
 | 1 | Meta | custom_needed | custom |  | — |
-| 1 | Morgan Stanley | custom_needed | custom |  | — |
-| 1 | NVIDIA | custom_needed | custom |  | — |
-| 1 | Optiver | custom_needed | custom |  | — |
 | 1 | Quantum Systems | custom_needed | custom |  | — |
 | 1 | Two Sigma | custom_needed | custom |  | — |
 | 1 | Google | failed | — |  | — |
-| 1 | Qube Research & Technologies | failed | — |  | — |
 | 1 | Anduril | verified | greenhouse | board_token=andurilindustries | 2602 |
 | 1 | Anthropic | verified | greenhouse | board_token=anthropic | 654 |
 | 1 | Celonis | verified | greenhouse | board_token=celonis | 235 |
 | 1 | DRW | verified | greenhouse | board_token=drweng | 149 |
 | 1 | Databricks | verified | greenhouse | board_token=databricks | 858 |
+| 1 | G-Research | verified | workday | host=gresearch.wd103.myworkdayjobs.com, tenant=gresearch, site=G-Research, facets=1 countries | 61 |
 | 1 | Goldman Sachs | verified | goldman | countries=['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Ireland', 'Italy', 'Latvia', 'Lithuania', 'Luxembourg', 'Malta', 'Netherlands', 'Poland', 'Portugal', 'Romania', 'Slovakia', 'Slovenia', 'Spain', 'Sweden', 'United Kingdom', 'Switzerland', 'Norway', 'Iceland', 'Liechtenstein', 'Serbia'] | 224 |
 | 1 | Helsing | verified | greenhouse | board_token=helsing | 173 |
 | 1 | Hudson River Trading | verified | greenhouse | board_token=wehrtyou | 86 |
@@ -157,8 +146,12 @@
 | 1 | Microsoft | verified | eightfold | host=apply.careers.microsoft.com, domain=microsoft.com, locations=['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Iceland', 'Ireland', 'Italy', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Malta', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Romania', 'Serbia', 'Slovakia', 'Slovenia', 'Spain', 'Sweden', 'Switzerland', 'United Kingdom'] | 2148 |
 | 1 | Mistral AI | verified | ashby | org=mistral.ai | 285 |
 | 1 | MongoDB | verified | greenhouse | board_token=mongodb | 428 |
+| 1 | Morgan Stanley | verified | eightfold | host=morganstanley.eightfold.ai, domain=morganstanley.com, locations=['United Kingdom', 'Germany', 'Hungary', 'France', 'Ireland'] | 80 |
+| 1 | NVIDIA | verified | eightfold | host=jobs.nvidia.com, domain=nvidia.com, locations=['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Iceland', 'Ireland', 'Italy', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Malta', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Romania', 'Serbia', 'Slovakia', 'Slovenia', 'Spain', 'Sweden', 'Switzerland', 'United Kingdom'] | 116 |
 | 1 | OpenAI | verified | ashby | org=openai | 885 |
+| 1 | Optiver | verified | greenhouse | board_token=optiverus | 147 |
 | 1 | Palantir | verified | lever | site=palantir | 100+ |
+| 1 | Qube Research & Technologies | verified | greenhouse | board_token=quberesearchandtechnologies | 208 |
 | 1 | Snowflake | verified | ashby | org=snowflake | 396 |
 | 1 | Stripe | verified | greenhouse | board_token=stripe | 756 |
 | 1 | Susquehanna (SIG) | verified | icims | host=careers.sig.com | 269 |
@@ -208,7 +201,7 @@
 | 2 | Flow Traders | verified | greenhouse | board_token=flowtraders | 45 |
 | 2 | Hensoldt | verified | successfactors | host=jobs.hensoldt.net | 481 |
 | 2 | JetBrains | verified | greenhouse | board_token=jetbrains | 3 |
-| 2 | Lockheed Martin UK | verified | eightfold | host=lockheedmartin.eightfold.ai, domain=lockheedmartin.com | 6721 |
+| 2 | Lockheed Martin UK | verified | eightfold | host=lockheedmartin.eightfold.ai, domain=lockheedmartin.com, locations=['United Kingdom', 'Germany', 'Poland', 'Belgium', 'Italy'] | 88 |
 | 2 | MBDA | verified | workday | host=mbda.wd3.myworkdayjobs.com, tenant=mbda, site=MBDA-Italy, facets=1 countries | 312 |
 | 2 | Mako Trading | verified | greenhouse | board_token=mako | 3 |
 | 2 | Man Group (AHL) | verified | greenhouse | board_token=mangroup | 62 |

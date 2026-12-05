@@ -280,7 +280,11 @@ the quote and move on.
     classify.role_family first, with table tests. Report the before/after counts.
   - Dashboard: role_family filter. Tests for the policy combination.
 
-- [ ] T28 Recheck tier-1 companies marked custom_needed or failed, by hand
+- [x] T28 Recheck tier-1 companies marked custom_needed or failed, by hand
+  - done: see journal. Resolved (registry only, no code): NVIDIA + Morgan Stanley (Eightfold), Optiver +
+    QRT (Greenhouse), G-Research (Workday). Blocked: Citadel, Citadel Securities (Cloudflare), DeepMind
+    (Google Careers). Lockheed Martin UK got Europe locations (88 postings, 13 requests). docs/tier1_recheck.md.
+    Tier 1 57% -> 70%, tier 1+2 65% -> 70%. Two Sigma uses Avature like Bloomberg (T30 adapter covers both).
   - Amazon/AWS, Apple, Bloomberg, CedarDB, Citadel, Citadel Securities, D. E. Shaw,
     G-Research, Google DeepMind, Morgan Stanley, NVIDIA, Optiver, Quantum Systems,
     Two Sigma, Qube Research & Technologies (skip Google and Meta).

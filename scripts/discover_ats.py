@@ -18,7 +18,8 @@ Per company (targets/europe_tech.json, gitignored):
 Status: verified (API returns the company's jobs; identifier seen on its own site, or the
 API's company name matches) | unverified (API works, identifier only guessed) |
 custom_needed (no supported ATS: unsupported platform or custom site) | failed (site
-unreachable and nothing found) | covered (handled by another entry, `covered_by`).
+unreachable and nothing found) | covered (handled by another entry, `covered_by`) |
+blocked (set by hand, locked: robots/ToS or bot protection, reason in notes).
 
 Writes a Markdown report to scripts/out/ats_report.md and prints a summary table.
 All HTTP goes through scrapers.http.session(): the same platform gates as the scrapers.

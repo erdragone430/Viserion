@@ -339,3 +339,19 @@ GitHub when the loop was created: T01 handles both.
 - Policy: FEEDS europe_tech role_family_policy; apply_policy takes the stricter (drop > store > notify). Unknown families
   default to notify. Munich untouched (no seniority_policy -> early return).
 - Dashboard: Role family multiselect + column. test_feeds fake titles became "Software Intern N". Whole suite green.
+
+## 2026-12-05T14:55Z T28
+- Registry (gitignored, local) updated + locked for all 15 tier-1 companies; per-company outcome in docs/tier1_recheck.md,
+  docs/ats_report.md regenerated with discover_ats.report(). Tier 1 23/40 -> 28/40, tier 1+2 68/104 -> 73/104 (70%).
+- Resolved: NVIDIA eightfold jobs.nvidia.com (Microsoft's EU country list, 116 postings/45 req), Morgan Stanley eightfold
+  (UK/DE/HU/FR/IE, 80/12 req), Optiver greenhouse optiverus, QRT greenhouse quberesearchandtechnologies, G-Research workday
+  wd103 (probe OK 61 + UK facet; adapter fetch then got 429 twice, stopped per RULES; first real run will tell).
+- Lockheed Martin UK (DECISIONS): locations UK/DE/PL/BE/IT -> 88 postings, 13 requests, no page cap. No LM fixtures existed;
+  the generic Eightfold multi-location test covers the code path, so no new tests (no code changed).
+- New status "blocked" (hand-set, locked; skipped by the loader like custom_needed): Citadel + Citadel Securities (Cloudflare
+  challenge, 403 to plain HTTP), Google DeepMind (listings live on Google Careers, which is out). README + discover docstring.
+- For later tasks: Amazon/Apple own APIs (T29); Bloomberg AND Two Sigma are Avature (one adapter, T30); D. E. Shaw has all
+  postings in __NEXT_DATA__ on /careers (one request; no task owns it yet: T33 watcher or a small adapter); Quantum Systems
+  is behind Cloudflare (403/522) -> T32 likely blocked; CedarDB has no listings (mailto) -> T33 watcher on /about/.
+- Note: Eightfold robots.txt is "Disallow: / + Allow: /api/pcsx"; stdlib robotparser (first match) says no, Google longest
+  match says yes - same as Microsoft (T11). Whole suite green (.venv/bin/python).
