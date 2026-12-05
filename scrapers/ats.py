@@ -11,6 +11,11 @@ Every adapter:
   source provides them, and does NOT location-filter: Europe scoping is the
   feed's classifier (Phase 5), applied after `run()`.
 
+Incremental fetch: adapters with `incremental = True` page a newest-first listing. The
+scheduler may set `known_ids` (external_ids it already stores as active); a page whose rows
+are all known ends that listing early and sets `early_stopped = True`. Not incomplete: the
+scheduler just doesn't count such a run toward deactivation. Empty `known_ids` = full pass.
+
 `region_prefiltered = True` means the request itself was scoped server-side
 (e.g. Workday country facets), so a posting whose text location is ambiguous
 ("3 Locations") is still known to be in scope.
@@ -49,18 +54,21 @@ class AtsAdapter(BaseScraper):
     ats: str
     page_cap = 100
     region_prefiltered = False
+    incremental = False  # listing is newest first, so known_ids can end paging early
 
     def __init__(self, company: str, **ids):
         self.company = company
         self.ids = ids
         self.page_cap_hit = False
         self.incomplete = False
+        self.early_stopped = False
+        self.known_ids: frozenset[str] = frozenset()  # set by the scheduler before each run
 
     def filter_location(self, postings: list[JobPosting]) -> list[JobPosting]:
         return postings  # Europe scoping happens in the feed classifier, not per adapter
 
     def run(self) -> list[JobPosting]:
-        self.page_cap_hit = self.incomplete = False  # instances outlive a run
+        self.page_cap_hit = self.incomplete = self.early_stopped = False  # instances outlive a run
         return super().run()
 
     def _json(self, method: str, url: str, **kwargs) -> Any:
@@ -75,6 +83,15 @@ class AtsAdapter(BaseScraper):
         self.incomplete = True
         logger.warning("%s/%s: page fetch failed after retries, keeping %d postings fetched so far: %s",
                        self.ats, self.company, fetched, exc)
+
+    def _seen_before(self, batch: list) -> bool:
+        """True (and early_stopped) when every row of this newest-first page is already known."""
+        # ponytail: known_ids are only the STORED (kept) postings, so a page with any dropped posting
+        # (senior, non-Europe) never matches and paging just continues; correct, only saves less.
+        if not (self.known_ids and batch) or not all(p.external_id in self.known_ids for p in self.parse(batch)):
+            return False
+        self.early_stopped = True
+        return True
 
     def _cap(self, page_no: int) -> bool:
         """True (and warn once) when page_no reached the cap."""
@@ -268,6 +285,7 @@ class Workday(AtsAdapter):
       postedOn ("Posted Today", "Posted 30+ Days Ago") and bulletFields[0] = requisition id.
     """
     ats = "workday"
+    incremental = True  # with or without searchText, newest first (checked live on Airbus 2026-12-05)
     page_size = 20
     request_budget = 15
 
@@ -300,7 +318,7 @@ class Workday(AtsAdapter):
                     return list(jobs.values())
                 for j in batch:
                     jobs.setdefault(j.get("externalPath") or j.get("title", ""), j)
-                if len(batch) < self.page_size:
+                if len(batch) < self.page_size or self._seen_before(batch):
                     break
                 page += 1
         return list(jobs.values())
@@ -342,6 +360,7 @@ class OracleRecruiting(AtsAdapter):
     gave 201 rows but only 197 unique Ids; with sortBy=POSTING_DATES_DESC it was 201/201 twice.
     """
     ats = "oracle"
+    incremental = True  # sortBy=POSTING_DATES_DESC
     page_size = 25
 
     @property
@@ -370,7 +389,7 @@ class OracleRecruiting(AtsAdapter):
                 batch = item.get("requisitionList") or []
                 for j in batch:
                     jobs[j["Id"]] = j
-                if len(batch) < self.page_size:
+                if len(batch) < self.page_size or self._seen_before(batch):
                     break
                 page += 1
         return list(jobs.values())
@@ -592,6 +611,7 @@ class IbmCareers(AtsAdapter):
     4591 jobs worldwide, ~300 in Europe, so a terms filter on the country field + 100/page.
     """
     ats = "ibm"
+    incremental = True  # sort dcdate desc
     page_size = 100
     URL = "https://www-api.ibm.com/search/api/v2"
     FIELDS = ["title", "url", "dcdate", "description", "field_keyword_05", "field_keyword_08",
@@ -616,7 +636,8 @@ class IbmCareers(AtsAdapter):
                 break
             batch = hits.get("hits", [])
             jobs.extend(batch)
-            if len(batch) < self.page_size or len(jobs) >= (hits.get("total") or {}).get("value", 0):
+            if (len(batch) < self.page_size or len(jobs) >= (hits.get("total") or {}).get("value", 0)
+                    or self._seen_before(batch)):
                 break
             page += 1
         return jobs

@@ -269,3 +269,15 @@ GitHub when the loop was created: T01 handles both.
 - geo.locate fix committed (1b63f01): "Wilmington, DE"/"Reston, VA" etc. no longer count as Europe.
 - Stage E added (T23-T26): incremental fetch, Workday rotation, 429 telemetry + cool-down, final check.
   .agent/DONE removed so the loop runs Stage E. Owner decisions still open: Meta ToS, Munich robots.txt, D2.
+
+## 2026-12-05T11:37Z T23
+- scrapers/ats.py: AtsAdapter.known_ids / early_stopped / _seen_before(batch) (parses the page, all ids known -> stop
+  that listing). incremental=True on Workday (newest first even with searchText: checked live on Airbus, 2 requests),
+  Oracle (POSTING_DATES_DESC), IBM (dcdate desc). Eightfold/SgCareers left out (sort unverified / 1000-row pages).
+- scheduler: europe_tech (FEEDS full_pass_hours=24) sets known_ids = stored active ids, or empty when a full pass is due
+  (scraper_health.last_full_pass_at, new schema v3 column, set only by a counted full run). An early-stopped run is not
+  a guard reason (0 kept / drop checks skipped), doesn't move last_job_count and never increments missed_runs.
+- Consequence: deactivation now needs 3 full passes (~3 days) for incremental adapters instead of 3 runs.
+- Ceiling: known_ids = only STORED postings, so pages containing dropped (senior/non-Europe) rows never match;
+  savings mainly on early-career searches/prefiltered tenants. T26 measures it.
+- Munich: no full_pass_hours -> code path off (tested). Whole suite green (.venv/bin/python).

@@ -44,5 +44,9 @@ FEEDS = {
         # the hourly cron runs this feed only if its last logged run (run_log) started >= this long ago;
         # munich has no key = every run. --force / --company bypass it.
         "min_interval_hours": 3,
+        # adapters with a newest-first listing (scrapers.ats `incremental`) stop paging at a page of
+        # already-stored active postings; at least this often per company they page everything,
+        # which is the only kind of run that counts toward deactivate_after_missed_runs
+        "full_pass_hours": 24,
     },
 }

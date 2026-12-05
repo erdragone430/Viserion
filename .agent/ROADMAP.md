@@ -178,7 +178,7 @@ Goal: fewer requests per run and visible rate-limit data, so production never ne
 proxies. Same rules as before: Munich must not change (prove it), suite green, no network
 in tests. Free public proxy lists are out of scope: never add them.
 
-- [ ] T23 Incremental fetch for date-sorted adapters
+- [x] T23 Incremental fetch for date-sorted adapters
   - Adapters whose listing is sorted newest first (Workday with its sort, Oracle with
     sortBy=POSTING_DATES_DESC, Eightfold/IBM/others if their API sorts by date) stop
     paging once a whole page contains only external_ids already stored for that
@@ -192,6 +192,9 @@ in tests. Free public proxy lists are out of scope: never add them.
     deactivation still works.
   - Tests with fixtures: early stop after a page of known ids; full pass when due; no
     false deactivation.
+  - done: Workday/Oracle/IBM `incremental`; scheduler passes stored active ids unless a full pass is due
+    (FEEDS europe_tech full_pass_hours=24, scraper_health.last_full_pass_at, schema v3); early-stopped runs
+    skip deactivation + last_job_count; tests in test_ats_adapters + test_europe_feed.incremental
 - [ ] T24 Spread Workday tenants across runs
   - europe_tech Workday tenants are split into N groups (config, default 3) by a stable
     hash of the company slug; each europe_tech run fetches one group in rotation (state

@@ -121,6 +121,16 @@ def demo() -> None:
     assert all("sortBy=POSTING_DATES_DESC" in c[2]["finder"] for c in calls), "unstable relevance order otherwise"
     assert ",locationId=2" in calls[2][2]["finder"] and ps[0].url.endswith(f"/sites/CX_1/job/{ps[0].external_id}")
 
+    # incremental: a newest-first page of only known ids ends that listing (not incomplete); empty = full pass
+    orc = ats.OracleRecruiting("acme", host="acme.fa.oraclecloud.com", site_number="CX_1")
+    orc.known_ids = frozenset(p.external_id for p in orc.parse(page1._payload["items"][0]["requisitionList"]))
+    ps, calls = run(orc, page1, page_size=2)
+    assert len(calls) == 1 and len(ps) == 2 and orc.early_stopped and not orc.incomplete
+    orc.known_ids = frozenset(list(orc.known_ids)[:1])  # one new id on the page: keep paging
+    ps, calls = run(orc, page1, load("oracle/page2.json"), page_size=2)
+    assert len(calls) == 2 and not orc.early_stopped
+    assert ats.Workday.incremental and ats.IbmCareers.incremental and not ats.Greenhouse.incremental
+
     ef = ats.Eightfold("acme", host="careers.acme.example", domain="acme.com", locations=["United Kingdom", "Ireland"])
     ireland = load("eightfold/page1.json")
     ireland._payload = {"data": {**ireland._payload["data"], "count": 2}}  # same 2 jobs again, complete

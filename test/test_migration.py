@@ -107,7 +107,7 @@ def demo() -> None:
         con.close()
         engine.dispose()
 
-    # v1 -> v2: only the new scraper_health column, rows kept
+    # v1 -> v3: only the new scraper_health columns, rows kept
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "jobs.db")
         engine = create_engine(f"sqlite:///{path}")
@@ -122,8 +122,9 @@ def demo() -> None:
         engine = create_engine(f"sqlite:///{path}")
         m.migrate(engine)
         con = sqlite3.connect(path)
-        assert con.execute("PRAGMA user_version").fetchone()[0] == 2
-        assert con.execute("SELECT company, consecutive_failures, last_incomplete FROM scraper_health").fetchall() == [("acme", 2, None)]
+        assert con.execute("PRAGMA user_version").fetchone()[0] == m.SCHEMA_VERSION
+        assert con.execute("SELECT company, consecutive_failures, last_incomplete, last_full_pass_at"
+                           " FROM scraper_health").fetchall() == [("acme", 2, None, None)]
         assert con.execute("SELECT count(*) FROM job_postings").fetchone()[0] == 1  # not rebuilt
         con.close()
         assert len(glob.glob(path + ".bak-*")) == 1

@@ -199,6 +199,15 @@ Schema v2 adds the nullable `scraper_health.last_incomplete` (why the last run
 didn't count for deactivation; NULL = counted). Same backup + transaction; a
 v0 DB goes through v1 then v2 in one start.
 
+Schema v3 adds the nullable `scraper_health.last_full_pass_at` (incremental
+fetch, below). Same backup + transaction.
+
+Incremental fetch (europe_tech only): adapters whose listing is newest first
+(Workday, Oracle, IBM) stop paging at a page whose postings are all already
+stored and active. Such a run never counts toward deactivation; a full pass
+(every page) is done at least every `full_pass_hours` (24) per company, and
+only full passes count as "missed". Munich is not affected.
+
 ### Notification queue
 
 Every new posting row gets a `notify_status`: `pending` (to send), `sent`
@@ -254,7 +263,7 @@ notification. Scraper-health failure alerts are never suppressed.
 ## Deploy & rollback
 
 The first scheduler run after deploying the feeds branch migrates the DB to
-schema v2 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
+schema v3 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
 newest backups are kept).
 
 **The migration is one-way for older code**: pre-feeds code (`main` before
@@ -275,8 +284,8 @@ Postings collected between the migration and the rollback are only in the
 
 Rolling back only the Europe feed is simpler: unset `TELEGRAM_CHAT_ID_EUROPE`
 (store only) or move `targets/europe_tech.json` away (feed becomes a no-op).
-Munich is unaffected either way. Older feeds code (schema v1) runs fine on a v2
-DB; it just doesn't write `last_incomplete`.
+Munich is unaffected either way. Older feeds code (schema v1/v2) runs fine on a v3
+DB; it just doesn't write the newer columns.
 
 ### Scheduling
 

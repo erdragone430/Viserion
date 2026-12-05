@@ -13,6 +13,8 @@ v0 -> v1 (Europe feed):
 
 v1 -> v2 (dashboard): scraper_health gains last_incomplete (deactivation guard reason).
 
+v2 -> v3 (incremental fetch): scraper_health gains last_full_pass_at.
+
 A verified copy of the DB file is written to <db>.bak-<UTC timestamp> before
 any change (the KEEP_BACKUPS newest are kept); if that fails nothing is touched. The steps run in one
 transaction, so a failure mid-way leaves the DB exactly as it was.
@@ -33,7 +35,7 @@ from .models import JobPostingRow
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 KEEP_BACKUPS = 5
 
 
@@ -90,6 +92,11 @@ def _v2(con: sqlite3.Connection) -> None:
         con.execute("ALTER TABLE scraper_health ADD COLUMN last_incomplete TEXT")
 
 
+def _v3(con: sqlite3.Connection) -> None:
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scraper_health'").fetchone():
+        con.execute("ALTER TABLE scraper_health ADD COLUMN last_full_pass_at DATETIME")
+
+
 def migrate(engine) -> None:
     """Bring an existing DB up to SCHEMA_VERSION. Fresh DBs are just stamped (create_all builds the current schema)."""
     raw = engine.raw_connection()
@@ -110,7 +117,7 @@ def migrate(engine) -> None:
             try:
                 con.execute("BEGIN IMMEDIATE")
                 # looked up at call time so tests can patch a step
-                for step in [_v1, _v2][version:]:
+                for step in [_v1, _v2, _v3][version:]:
                     step(con)
                 con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 con.execute("COMMIT")

@@ -225,10 +225,15 @@ def apply_policy(feed: str, scraper, postings) -> list[tuple]:
 
 
 def _deactivation_guard(health, scraper, kept: int) -> str | None:
-    """Reason to NOT count this run toward missed_runs, or None. A suspicious run must not retire jobs."""
-    if kept == 0:
+    """Reason to NOT count this run toward missed_runs, or None. A suspicious run must not retire jobs.
+
+    An incremental early stop is not suspicious (few or 0 kept is expected) and is no reason here;
+    run_scraper skips deactivation for it separately.
+    """
+    early = getattr(scraper, "early_stopped", False)
+    if kept == 0 and not early:
         return "0 jobs returned"
-    if health.last_job_count and kept < health.last_job_count * DROP_GUARD_RATIO:
+    if not early and health.last_job_count and kept < health.last_job_count * DROP_GUARD_RATIO:
         return f"job count dropped {health.last_job_count} -> {kept} (>{DROP_GUARD_RATIO:.0%})"
     if getattr(scraper, "page_cap_hit", False):
         return "page cap hit, listing incomplete"
@@ -252,6 +257,15 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
 
         run_ts = datetime.now(timezone.utc)
         health.last_run_at = run_ts
+
+        # incremental fetch (feeds with full_pass_hours, adapters with `incremental`): stop paging at a
+        # page of already-stored active ids, except on the periodic full pass that deactivation relies on
+        incremental = bool(cfg.get("full_pass_hours") and getattr(scraper, "incremental", False))
+        if incremental:
+            last_full = health.last_full_pass_at and health.last_full_pass_at.replace(tzinfo=timezone.utc)
+            full_due = not last_full or run_ts - last_full >= timedelta(hours=cfg["full_pass_hours"]) - INTERVAL_SLACK
+            scraper.known_ids = frozenset() if full_due else frozenset(r[0] for r in session.query(
+                JobPostingRow.external_id).filter_by(feed=feed, company=scraper.company, is_active=True))
 
         try:
             postings = scraper.run()
@@ -313,14 +327,21 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
 
         # only reached on a successful fetch, so a failed run never deactivates anything
         guard = _deactivation_guard(health, scraper, len(kept))
+        early = getattr(scraper, "early_stopped", False)
         # baseline moves even when the drop guard trips (a real drop only delays deactivation one run),
-        # but never to 0: an empty run would otherwise disarm the drop check for the run after it
-        if kept:
+        # but never to 0: an empty run would otherwise disarm the drop check for the run after it.
+        # An early-stopped run only saw the newest pages, so it's no baseline either.
+        if kept and not early:
             health.last_job_count = len(kept)
         health.last_incomplete = guard  # dashboard only
         if guard:
             logger.warning("%s: not counting this run toward deactivation: %s", key, guard)
+        elif early:
+            # postings on the pages not fetched were not seen, so they must not count as missed
+            logger.info("%s: incremental fetch stopped at known postings, not counting toward deactivation", key)
         else:
+            if incremental:
+                health.last_full_pass_at = run_ts
             missing = session.query(JobPostingRow).filter(
                 JobPostingRow.feed == feed,
                 JobPostingRow.company == scraper.company,

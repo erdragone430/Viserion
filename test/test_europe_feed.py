@@ -308,6 +308,53 @@ def schedule() -> None:
     session.close()
 
 
+def incremental() -> None:
+    """T23: early stop at a page of known ids; never counts as missed; full pass when due; munich untouched."""
+    init_db()
+    session = SessionLocal()
+    wd = ats.Workday("wdi", host="wdi.wd3.myworkdayjobs.com", tenant="wdi", site="Ext",
+                     applied_facets={"locationCountry": ["x"]}, search_texts=[""])
+    listing, calls = [], []
+
+    def request(_self, method, url, json=None, **kw):
+        calls.append(json["offset"])
+        return Resp({"jobPostings": listing[json["offset"]:json["offset"] + json["limit"]]})
+    serve = patch.object(ats, "session", lambda: type("S", (), {"request": request})())
+
+    def run(ids):
+        listing[:] = [{"title": f"Graduate Engineer {i}", "externalPath": f"/job/{i}", "locationsText": "London",
+                       "bulletFields": [f"R{i}"]} for i in ids]  # newest first
+        calls.clear()
+        with serve, patch.object(se, "notify_new_job", return_value=True):
+            se.run_scraper(session, wd, feed="europe_tech")
+        session.expire_all()
+        return session.get(ScraperHealth, "europe_tech:wdi"), _rows(session, "europe_tech", "wdi")
+
+    h, rows = run(range(50, 0, -1))  # first run: full (seed), 3 pages
+    assert calls == [0, 20, 40] and len(rows) == 50 and h.last_full_pass_at and h.last_job_count == 50
+    first_full = h.last_full_pass_at
+    h, rows = run(range(51, 1, -1))  # 51 new on top, 1 gone: page 2 (31..12) is all known -> stop
+    assert calls == [0, 20] and wd.early_stopped and not wd.incomplete, calls
+    assert rows["R51"].notify_status == "pending"
+    assert all(r.missed_runs == 0 and r.is_active for r in rows.values()), "unfetched pages are not missed"
+    assert h.last_job_count == 50 and h.last_incomplete is None and h.last_full_pass_at == first_full
+    h, rows = run(range(51, 1, -1))  # nothing new: one request; 20 kept is no ">50% drop"
+    assert calls == [0] and h.last_incomplete is None and h.last_job_count == 50
+    assert all(r.missed_runs == 0 for r in rows.values())
+    h.last_full_pass_at = datetime.now(timezone.utc) - timedelta(hours=25)  # full pass due
+    session.commit()
+    h, rows = run(range(51, 1, -1))
+    assert calls == [0, 20, 40] and not wd.early_stopped and h.last_full_pass_at > first_full
+    assert rows["R1"].missed_runs == 1 and rows["R2"].missed_runs == 0, "only a full pass counts as missed"
+    # munich has no full_pass_hours: the same adapter always pages everything
+    wd.known_ids = frozenset()
+    calls.clear()
+    with serve, patch.object(se, "notify_new_job", return_value=True):
+        se.run_scraper(session, wd, feed="munich", seed_mode=True)
+    assert calls == [0, 20, 40] and not wd.known_ids
+    session.close()
+
+
 def demo() -> None:
     acme, _ = loader()
     policy()
@@ -317,6 +364,7 @@ def demo() -> None:
     message_format()
     flood_digest()
     schedule()
+    incremental()
     print("ok")
 
 

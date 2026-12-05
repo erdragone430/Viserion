@@ -57,6 +57,7 @@ class ScraperHealth(Base):
     seeded_at = Column(DateTime)  # first successful fetch; NULL = next run seeds silently (auto_seed feeds)
     last_job_count = Column(Integer)  # postings kept on the last successful run (deactivation guard)
     last_incomplete = Column(Text)  # why the last successful run didn't count toward deactivation (guard), NULL = it did
+    last_full_pass_at = Column(DateTime)  # last run that saw the whole listing and counted (incremental adapters)
 
 
 class SentTelegramMessage(Base):
