@@ -217,12 +217,23 @@ in tests. Free public proxy lists are out of scope: never add them.
   - done: scrapers/http.py counters per gate key (take_stats); run_host_stats table (schema v5) per run+feed+host;
     FEEDS europe_tech host_cooldown_after_runs=2; scheduler apply_cooldown; health summary "Host cool-down";
     dashboard "HTTP load per host" table; tests in test_http.counters, test_europe_feed.cooldown, test_dashboard, test_migration
-- [ ] T26 Final verification again
+- [x] T26 Final verification again
   - Whole suite; live dry runs of both feeds as in T07/T22; Munich identity check on main
     vs branch; report total HTTP requests per feed per run before (from T22's numbers if
     available, else measure on the parent commit) and after Stage E.
   - Update docs/FINAL_REPORT.md (new "Load on the sites" section) and README; then write
     .agent/DONE again.
+  - done: suite green; Munich main 685 vs branch 688 (3 MAN ids, MAN flips 49/52 on the same code = site);
+    europe requests/run 751 -> 682 (dry) / 682, 693 (real, temp DB); Workday 98 -> 29/39, 429s 12 -> 0/9;
+    incremental saved 0 (see T27); FINAL_REPORT "Load on the sites" + README v4/v5; .agent/DONE written
+- [ ] T27 (proposed by T26, owner to confirm: delete .agent/DONE to run it) Make incremental fetch effective
+  - Measured in T26: 0 requests saved. (1) known_ids = stored postings only, so pages with dropped
+    rows (senior/non-Europe) never match: pass ids SEEN in the last run instead (store them per
+    feed+company, e.g. a small table or a column, migration with backup). (2) Tenants that always hit
+    the page cap / request budget (jpmorgan_chase, leonardo, citi, lockheed_martin_uk) never set
+    last_full_pass_at, so every run is a "full pass": base "full pass due" on the last full ATTEMPT.
+  - Deactivation must still only count runs that saw the full listing (keep T23's tests green).
+  - Measure again like T26 (.agent/tmp/t26/count_run.py, two real runs on a temp DB).
 
 ## Status note carried over (2026-12-03)
 

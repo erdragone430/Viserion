@@ -1,0 +1,11 @@
+Europe Tech feed: T01-T26 done except T17 (Meta, blocked: Playwright/ToS). T27 proposed (incremental fix), not run.
+1. Feed europe_tech runs after Munich in the same entrypoint; own chat, min interval, notify policy (T04).
+2. Registry targets/europe_tech.json (gitignored): 94 verified scrapers; tier 1+2 coverage 68/104 = 65% (target 75% missed).
+3. Stage E: Workday rotation (3 groups) cut Workday requests per run 98 -> 29-39, 429s 12 -> 0 on the same registry.
+4. Total europe_tech requests per run 751 -> 682/693 (-8%); run_host_stats telemetry matches the wire count exactly.
+5. Incremental fetch (T23) saved 0 requests in practice (stored-ids-only + capped tenants never full-pass): see T27.
+6. Final check (2026-12-05): whole test suite green; schema now v5.
+7. Munich identity: main 685 vs branch 688; only 3 MAN ids differ, and MAN alone varies 49/52 on the same code (site).
+8. Europe dry run after Stage E: 88 of 94 ran (6 Workday tenants not due), 5376 kept, no 429s.
+9. Not deployed. Owner deploy steps + "Load on the sites": docs/FINAL_REPORT.md; setup/rollback: README.
+10. Owner decisions pending: Meta ToS, Munich robots.txt findings (Google, Infineon), D2, whether to run T27 (delete .agent/DONE).

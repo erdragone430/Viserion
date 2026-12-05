@@ -208,6 +208,19 @@ stored and active. Such a run never counts toward deactivation; a full pass
 (every page) is done at least every `full_pass_hours` (24) per company, and
 only full passes count as "missed". Munich is not affected.
 
+Schema v4 adds `run_log.workday_group`: europe_tech's Workday tenants are split
+into `workday_groups` (3) groups by `crc32(slug) % 3` and each run fetches only
+the group after the last logged one, so a tenant is visited every 3rd run
+(~9 h). Skipped tenants aren't run at all (health untouched). `--company` runs
+its tenant immediately; `--dry-run` logs which group is due and fetches only it.
+
+Schema v5 adds the `run_host_stats` table: requests, 429s, 5xx and Retry-After
+seconds per run, feed and platform host (Europe adapters only; Munich uses plain
+`requests`), shown in the dashboard ("HTTP load per host"). If a host answered
+429 to more than half of its requests in the last 2 europe_tech runs
+(`host_cooldown_after_runs`), the next run skips its scrapers (marked
+incomplete, no deactivation) and the health summary says so once.
+
 ### Notification queue
 
 Every new posting row gets a `notify_status`: `pending` (to send), `sent`
@@ -263,7 +276,7 @@ notification. Scraper-health failure alerts are never suppressed.
 ## Deploy & rollback
 
 The first scheduler run after deploying the feeds branch migrates the DB to
-schema v3 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
+schema v5 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
 newest backups are kept).
 
 **The migration is one-way for older code**: pre-feeds code (`main` before
@@ -284,7 +297,7 @@ Postings collected between the migration and the rollback are only in the
 
 Rolling back only the Europe feed is simpler: unset `TELEGRAM_CHAT_ID_EUROPE`
 (store only) or move `targets/europe_tech.json` away (feed becomes a no-op).
-Munich is unaffected either way. Older feeds code (schema v1/v2) runs fine on a v3
+Munich is unaffected either way. Older feeds code (schema v1–v4) runs fine on a v5
 DB; it just doesn't write the newer columns.
 
 ### Scheduling

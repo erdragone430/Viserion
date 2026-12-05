@@ -306,3 +306,14 @@ GitHub when the loop was created: T01 handles both.
   Applied after the Workday rotation; not on --company / --dry-run. Health summary gets a "Host cool-down" section.
 - Dashboard: "HTTP load per host, last 7 days" table under scraper health (only if rows). Whole suite green (.venv/bin/python).
 - T26: README/FINAL_REPORT should say schema v5; run_host_stats gives the "load on the sites" numbers after Stage E.
+
+## 2026-12-05T13:45Z T26
+- Whole suite green (.venv/bin/python). Harness .agent/tmp/t26/count_run.py (untracked) counts every request on the wire
+  per host (urllib3 _make_request, incl. retries) and blocks telegram.org; run.sh = the exact sequence.
+- Munich identity: main 685 vs branch 688, only 3 MAN ids differ; MAN alone on the SAME branch code gave 49 then 52 -> site.
+- europe_tech: before (aa3e876 worktree, dry) 751 req, Workday 98, 12x429, 5901 kept. After dry (group 0) 682, Workday 29,
+  0x429, 88 scrapers, 5376 kept. Real temp-DB runs: 682 (run_host_stats sum = 682, exact), 693 (group 1; BlackRock 429 failed).
+- Incremental fetch saved 0 (Oracle 137=137, IBM 3=3, leonardo --company 15=15): stored-only known_ids + capped tenants never
+  get last_full_pass_at. Added T27 as a proposal; .agent/DONE written anyway (T26 says so), so the loop stops: the owner
+  decides whether to run T27 by deleting .agent/DONE.
+- FINAL_REPORT: "Load on the sites" section, schema v1-v5, removed the fixed Wilmington gap. README: v4 rotation, v5 telemetry/cool-down.

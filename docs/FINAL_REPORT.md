@@ -1,14 +1,15 @@
 # Europe Tech feed: final report
 
 Branch `feature/europe-feed` (not merged, not deployed). Built by the autonomous
-loop, tasks T01–T21 in `.agent/ROADMAP.md`, log in `.agent/JOURNAL.md`.
+loop, tasks T01–T26 in `.agent/ROADMAP.md`, log in `.agent/JOURNAL.md`.
 
 ## What was built
 
 - **Feeds**: `config/feeds.py` defines `munich` (unchanged) and `europe_tech`, each
   with its own Telegram chat. Dedup is per feed (`UNIQUE(feed, company, external_id)`).
   Munich always runs first.
-- **DB**: schema migrations v1 (feeds) and v2 (`scraper_health.last_incomplete`), each
+- **DB**: schema migrations v1 (feeds), v2 (`scraper_health.last_incomplete`), v3
+  (`last_full_pass_at`), v4 (`run_log.workday_group`), v5 (`run_host_stats`), each
   behind a verified `<db>.bak-<timestamp>` backup (5 kept) and one transaction.
 - **Reliable delivery**: notification queue (`pending` → `sent` only after Telegram
   confirms), retries every run, 7-day digest, per-chat throttle (~3.1 s, honors 429),
@@ -46,6 +47,40 @@ loads 94 scrapers. Final live dry run (T22, 2026-12-04): Munich 689 postings, id
 and Salesforce/State Street stopped early, all on Workday 429 (per-IP rate limit late in the run,
 not adapter bugs; State Street's 40 partial postings had none in Europe).
 
+## Load on the sites (Stage E, measured 2026-12-05)
+
+Every HTTP request on the wire (incl. retries) counted per host by a harness around
+`scheduler_entrypoint.py`, same registry (94 scrapers), same machine, runs ~5 min apart.
+"Before" = parent commit of Stage E (aa3e876); "after" = this branch.
+
+| europe_tech run | scrapers run | requests | Workday requests | Workday 429s | kept |
+|---|---|---|---|---|---|
+| before, dry run | 94 | 751 | 98 (9 tenants) | 12 (State Street 9, BlackRock 3) | 5 901 |
+| after, dry run (Workday group 0) | 88 | 682 | 29 (3 tenants) | 0 | 5 376 |
+| after, real run 1 on a temp DB (group 0) | 88 | 682 | 29 | 0 | 5 375 stored |
+| after, real run 2, `--force` (group 1, incremental on) | 88 | 693 | 39 | 9 (BlackRock 5, MBDA 4) | – |
+
+- **Workday rotation works**: Workday load per run drops from ~98 to ~30–40 requests
+  (each tenant every 3rd run, still ≤ 15 requests per visit). Total requests per run
+  −8 to −9 %, because Workday was only 13 % of the load.
+- **Telemetry is exact**: `run_host_stats` summed to 682 for real run 1, the same as the
+  independent wire count. The cool-down didn't trigger (no host had > 50 % 429s in 2 runs).
+- **Incremental fetch saved nothing yet**: Oracle 137 = 137 requests, IBM 3 = 3, Leonardo
+  (`--company`, Workday) 15 = 15. Two causes: (1) `known_ids` are only *stored* postings, so
+  a page that also has dropped rows (senior / non-Europe) never counts as known (Uber,
+  JPMorgan); (2) tenants that always hit the page cap or the request budget (JPMorgan Chase,
+  Leonardo, Citi, Lockheed) never complete a "full pass", so `last_full_pass_at` stays NULL
+  and every run is treated as a full pass. Proposed fix: ROADMAP T27.
+- **Biggest remaining consumers per run**: Eightfold 200 (Citi, Lockheed, page cap,
+  not incremental), Oracle 137, Deutsche Börse 102, Microsoft 50, Greenhouse 40.
+- **Munich**: 55 requests per run, code unchanged (not in `run_host_stats`: Munich
+  scrapers use plain `requests`).
+
+Munich identity check (main vs branch, same time): 685 vs 688 (company, external_id); the
+only difference is 3 MAN ids. Re-running MAN alone, the *same* branch code returned 49 and
+then 52 postings, so the MAN site varies from call to call (it also returned HTTP 500 in T07).
+The other 13 Munich companies are identical.
+
 ## Known gaps
 
 - **Not covered, tier 1**: Amazon/AWS, Apple, Bloomberg, CedarDB, Citadel, Citadel
@@ -62,8 +97,6 @@ not adapter bugs; State Street's 40 partial postings had none in Europe).
 - **State Street** (Workday) has no Europe country facets (the facet probe hit 429); it
   works via keywords + the geo filter, re-capture the facets later.
 - **Meta** (T17) blocked: see risks.
-- The geo heuristic can mistake US state codes for countries ("Wilmington, DE" → DE).
-  Adapters that are region-prefiltered aren't affected.
 
 ## Open risks / owner decisions
 
@@ -96,7 +129,7 @@ not adapter bugs; State Street's 40 partial postings had none in Europe).
 6. Add to `.env`: `TELEGRAM_CHAT_ID_EUROPE` (and optionally `TELEGRAM_THREAD_ID_EUROPE`,
    `TELEGRAM_ADMIN_CHAT_ID`). Leaving the Europe chat unset = store only.
 7. Check without side effects: `.venv/bin/python scheduler_entrypoint.py --feed europe_tech --dry-run`.
-8. First real run (migrates v0 → v2, Europe companies auto-seed silently):
+8. First real run (migrates v0 → v5, Europe companies auto-seed silently):
    `.venv/bin/python scheduler_entrypoint.py`. Check `logs/scheduler.log` and
    `sqlite3 data/jobs.db "SELECT * FROM run_log ORDER BY id DESC LIMIT 4"`.
 9. Install the hourly `flock` cron line (or the systemd timer) from README "Scheduling".
