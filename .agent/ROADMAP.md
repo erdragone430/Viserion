@@ -226,7 +226,7 @@ in tests. Free public proxy lists are out of scope: never add them.
   - done: suite green; Munich main 685 vs branch 688 (3 MAN ids, MAN flips 49/52 on the same code = site);
     europe requests/run 751 -> 682 (dry) / 682, 693 (real, temp DB); Workday 98 -> 29/39, 429s 12 -> 0/9;
     incremental saved 0 (see T27); FINAL_REPORT "Load on the sites" + README v4/v5; .agent/DONE written
-- [ ] T27 (proposed by T26, owner to confirm: delete .agent/DONE to run it) Make incremental fetch effective
+- [x] T27 (proposed by T26, owner to confirm: delete .agent/DONE to run it) Make incremental fetch effective
   - Measured in T26: 0 requests saved. (1) known_ids = stored postings only, so pages with dropped
     rows (senior/non-Europe) never match: pass ids SEEN in the last run instead (store them per
     feed+company, e.g. a small table or a column, migration with backup). (2) Tenants that always hit
@@ -234,6 +234,10 @@ in tests. Free public proxy lists are out of scope: never add them.
     last_full_pass_at, so every run is a "full pass": base "full pass due" on the last full ATTEMPT.
   - Deactivation must still only count runs that saw the full listing (keep T23's tests green).
   - Measure again like T26 (.agent/tmp/t26/count_run.py, two real runs on a temp DB).
+  - done: scraper_health.seen_ids + last_full_attempt_at (schema v6, commit 99c7910); known_ids = ids seen since
+    the last full attempt. Two real temp-DB runs: 685 -> 561 requests; Oracle 137 -> 2 (JPMC 100->1, IBM 37->1);
+    non-Workday 656 -> 519. Leonardo --company early-stopped but still 15 (one first page per keyword x facet).
+    Eightfold (citi, lockheed_martin_uk, 100 each) isn't incremental: biggest remaining load.
 
 ## Status note carried over (2026-12-03)
 

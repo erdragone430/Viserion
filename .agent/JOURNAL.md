@@ -317,3 +317,14 @@ GitHub when the loop was created: T01 handles both.
   get last_full_pass_at. Added T27 as a proposal; .agent/DONE written anyway (T26 says so), so the loop stops: the owner
   decides whether to run T27 by deleting .agent/DONE.
 - FINAL_REPORT: "Load on the sites" section, schema v1-v5, removed the fixed Wilmington gap. README: v4 rotation, v5 telemetry/cool-down.
+
+## 2026-12-05T14:30Z T27 (incremental fetch)
+- Code was committed in 99c7910 by a crashed iteration (roadmap/journal not updated); this iteration verified and measured it.
+- Whole suite green (.venv/bin/python). Measurement .agent/tmp/t27/run.sh (T26 harness, temp DB, Telegram blocked):
+  real1 685 requests (1x429), real2 --force 561 (14x429: blackrock 7, mbda 4, microsoft 3; Workday group 1 differs from group 0).
+- Oracle: jpmc 100 -> 1, ibm (iaziqy) 37 -> 1; uber, ibm, jpmorgan_chase, leonardo logged "incremental fetch stopped".
+  Non-Workday total 656 -> 519. Leonardo --company 15 -> 15: early stop works, but the budget is the first page of each
+  keyword x facet search, so nothing to save there.
+- Not incremental and now the biggest load: Eightfold citi + lockheed_martin_uk (100 each, page cap), deutsche-boerse 102.
+  Not in scope; a later task could add incremental to those adapters if they sort newest-first.
+- Roadmap now has two "T27" ids (this one and Stage F's role-family task); next iteration takes Stage F T27.
