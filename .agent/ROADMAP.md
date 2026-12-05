@@ -206,7 +206,7 @@ in tests. Free public proxy lists are out of scope: never add them.
   - done: FEEDS europe_tech workday_groups=3 / workday_tier1_every_run=False; crc32(slug) % N; due group =
     last logged run_log.workday_group + 1 (schema v4 column); skipped tenants not run at all; --company bypasses;
     --dry-run logs + fetches only the due group; test_europe_feed.rotation + test_migration v4
-- [ ] T25 Rate-limit telemetry and per-host cool-down
+- [x] T25 Rate-limit telemetry and per-host cool-down
   - scrapers/http.py counts per host per run: requests, 429s, 5xx, total Retry-After
     seconds waited. Store them per run (run_log column or a small run_host_stats table,
     migration with backup like v1/v2) and show them in the dashboard health view.
@@ -214,6 +214,9 @@ in tests. Free public proxy lists are out of scope: never add them.
     (default K=2), skip that host for the next run (cool-down), mark those scrapers
     incomplete (no deactivation), and mention it once in the consolidated health alert.
   - Tests: counters, cool-down trigger and release, alert text.
+  - done: scrapers/http.py counters per gate key (take_stats); run_host_stats table (schema v5) per run+feed+host;
+    FEEDS europe_tech host_cooldown_after_runs=2; scheduler apply_cooldown; health summary "Host cool-down";
+    dashboard "HTTP load per host" table; tests in test_http.counters, test_europe_feed.cooldown, test_dashboard, test_migration
 - [ ] T26 Final verification again
   - Whole suite; live dry runs of both feeds as in T07/T22; Munich identity check on main
     vs branch; report total HTTP requests per feed per run before (from T22's numbers if

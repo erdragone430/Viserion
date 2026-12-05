@@ -191,6 +191,9 @@ def notify_health_summary(report) -> bool:
         lines.append("📭 <b>Undeliverable notifications</b> (gave up after repeated rejections):")
         lines += [f"• {_e(feed)}/{_e(company)} — {_e(title[:80])}: {_e(err[:150])}"
                   for feed, company, title, err in report.failed_notifications]
+    if report.cooled:
+        lines.append("🧊 <b>Host cool-down</b> (429 on most requests in recent runs, skipped this run):")
+        lines += [f"• {_e(feed)}/{_e(host)} — {_e(', '.join(names) or '-')}" for feed, host, names in report.cooled]
     if not lines:
         return False
     text = "\n".join(["⚠️ <b>SCRAPER HEALTH</b>"] + lines)

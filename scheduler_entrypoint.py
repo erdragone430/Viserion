@@ -18,7 +18,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from config.feeds import FEEDS
 from db.migrate import MigrationError
-from db.models import JobPostingRow, RunLog, ScraperHealth
+from db.models import JobPostingRow, RunHostStats, RunLog, ScraperHealth
 from db.session import SessionLocal, init_db
 from notifier.telegram import (
     digest_chunks,
@@ -29,6 +29,7 @@ from notifier.telegram import (
     notify_scraper_health,
     send_to_feed,
 )
+from scrapers import http
 from scrapers.classify import classify
 from scrapers.companies import (
     #airbus_ds,
@@ -110,6 +111,11 @@ class RunReport:
     failed_notifications: list[tuple[str, str, str, str]] = field(default_factory=list)  # feed, company, title, error
     # feed -> scrapers_ok/scrapers_failed/fetched/kept/new/sent, written to run_log at the end of main()
     stats: defaultdict = field(default_factory=lambda: defaultdict(Counter))
+    # (feed, http gate key) -> requests/http_429/http_5xx/retry_after_s/cooled_down, and the companies behind
+    # it; written to run_host_stats at the end of main()
+    host_stats: defaultdict = field(default_factory=lambda: defaultdict(Counter))
+    host_companies: defaultdict = field(default_factory=lambda: defaultdict(set))
+    cooled: list[tuple[str, str, list[str]]] = field(default_factory=list)  # feed, host, companies skipped
 
 
 def _notified_elsewhere(session, feeds: list[str], posting) -> bool:
@@ -268,11 +274,13 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
             scraper.known_ids = frozenset() if full_due else frozenset(r[0] for r in session.query(
                 JobPostingRow.external_id).filter_by(feed=feed, company=scraper.company, is_active=True))
 
+        http.take_stats()  # count only this scraper's requests below
         try:
             postings = scraper.run()
         except sqlalchemy.exc.OperationalError:
             raise
         except Exception as exc:
+            _collect_host_stats(report, feed, scraper.company)
             health.consecutive_failures += 1
             health.last_error = str(exc)
             logger.exception("scraper failed: %s", key)
@@ -283,6 +291,7 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
             session.commit()
             return
 
+        _collect_host_stats(report, feed, scraper.company)
         if (health.consecutive_failures or 0) >= FAILURE_ALERT_THRESHOLD:
             report.recovered.append(key)
 
@@ -362,6 +371,49 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
         raise
 
 
+def _collect_host_stats(report: RunReport, feed: str, company: str) -> None:
+    for host, counts in http.take_stats().items():
+        report.host_stats[(feed, host)].update(counts)
+        report.host_companies[(feed, host)].add(company)
+
+
+def cooled_down_hosts(session, feed: str, runs: int) -> dict[str, set[str]]:
+    """Hosts that answered 429 to more than half of their requests in each of their last `runs` logged
+    runs -> the companies that used them. The cool-down run logs a cooled_down row with 0 requests,
+    which releases the host for the run after it."""
+    cooled = {}
+    for (host,) in session.query(RunHostStats.host).filter_by(feed=feed).distinct():
+        rows = session.query(RunHostStats).filter_by(feed=feed, host=host).order_by(
+            RunHostStats.started_at.desc()).limit(runs).all()
+        if len(rows) == runs and all(r.http_429 * 2 > r.requests for r in rows):
+            cooled[host] = {c for r in rows for c in (r.companies or "").split(",") if c}
+    return cooled
+
+
+def apply_cooldown(session, feed: str, runs: list, report: RunReport) -> list:
+    """Drop the feed's scrapers on a cooled-down host from `runs`; they're marked incomplete (dashboard)
+    but not run, so no failure, no empty run, no missed_runs."""
+    k = FEEDS[feed].get("host_cooldown_after_runs")
+    if not k:
+        return runs
+    for host, companies in cooled_down_hosts(session, feed, k).items():
+        skipped = [s for f, s in runs if f == feed and (
+            s.company in companies or http.gate_key((getattr(s, "ids", None) or {}).get("host") or "") == host)]
+        runs = [(f, s) for f, s in runs if not (f == feed and s in skipped)]
+        names = [s.company for s in skipped]
+        logger.warning("%s: %s answered 429 to most requests in %d runs, cooling down this run, skipping: %s",
+                       feed, host, k, ", ".join(names) or "-")
+        report.cooled.append((feed, host, names))
+        report.host_stats[(feed, host)]["cooled_down"] = 1
+        report.host_companies[(feed, host)].update(names)
+        for name in names:
+            health = session.get(ScraperHealth, health_key(feed, name))
+            if health is not None:
+                health.last_incomplete = f"skipped: {host} cool-down (429 on most requests in {k} runs)"
+    session.commit()
+    return runs
+
+
 def due_feeds(session, feeds: list[str], now: datetime) -> list[str]:
     """The feeds whose min_interval_hours (if any) has passed since their last logged run."""
     due = []
@@ -404,7 +456,13 @@ def write_run_log(session, feeds: list[str], started: datetime, report: RunRepor
     now = datetime.now(timezone.utc)
     for feed in feeds:
         session.add(RunLog(feed=feed, started_at=started, finished_at=now, **report.stats[feed]))
+    for (feed, host), counts in report.host_stats.items():
+        if feed in feeds:
+            session.add(RunHostStats(started_at=started, feed=feed, host=host,
+                                     companies=",".join(sorted(report.host_companies[(feed, host)])),
+                                     **{k: round(v) for k, v in counts.items()}))
     session.query(RunLog).filter(RunLog.started_at < now - RUN_LOG_KEEP).delete()
+    session.query(RunHostStats).filter(RunHostStats.started_at < now - RUN_LOG_KEEP).delete()
     session.commit()
 
 
@@ -492,6 +550,7 @@ def main() -> None:
                     group = report.stats[feed]["workday_group"] = due_workday_group(session, feed)
                     runs = [(f, s) for f, s in runs if f != feed or in_rotation(feed, s, group)]
                     logger.info("%s: Workday rotation group %d of %d", feed, group, FEEDS[feed]["workday_groups"])
+                runs = apply_cooldown(session, feed, runs, report)
         # retry last run's undelivered notifications before scraping adds new ones
         for feed in feeds:
             try:

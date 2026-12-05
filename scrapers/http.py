@@ -24,6 +24,7 @@ from __future__ import annotations
 import random
 import threading
 import time
+from collections import Counter, defaultdict
 from urllib.parse import urlsplit
 
 import requests
@@ -33,6 +34,7 @@ from urllib3.util.retry import Retry
 from targets.loader import load_target
 
 _gates: dict[str, "_HostGate"] = {}
+_local = threading.local()  # per thread: session, current gate key
 _gates_lock = threading.Lock()
 
 _base = load_target("base") or {}
@@ -106,10 +108,43 @@ def _gate(host: str) -> _HostGate:
         return _gates[host]
 
 
+# gate_key -> Counter(requests, http_429, http_5xx, retry_after_s); every attempt counts, retries included.
+# The scheduler drains it per scraper (take_stats) for run_host_stats and the host cool-down.
+_stats: defaultdict = defaultdict(Counter)
+_stats_lock = threading.Lock()
+
+
+def _count(**kw) -> None:
+    with _stats_lock:
+        _stats[getattr(_local, "host", None) or "?"].update(kw)
+
+
+def take_stats() -> dict[str, Counter]:
+    """Counters since the last call, then reset."""
+    with _stats_lock:
+        out = dict(_stats)
+        _stats.clear()
+    return out
+
+
 class _CappedRetry(Retry):
     def get_retry_after(self, response):
         retry_after = super().get_retry_after(response)
         return None if retry_after is None else min(retry_after, MAX_RETRY_AFTER_S)
+
+    def increment(self, method=None, url=None, response=None, error=None, *args, **kwargs):
+        # called for every failed attempt (also the last one, which raises MaxRetryError)
+        status = getattr(response, "status", None) or 0
+        _count(http_429=int(status == 429), http_5xx=int(status >= 500))
+        new = super().increment(method, url, response, error, *args, **kwargs)
+        _count(requests=1)  # the retry it allows
+        return new
+
+    def sleep_for_retry(self, response) -> bool:
+        slept = super().sleep_for_retry(response)
+        if slept:
+            _count(retry_after_s=self.get_retry_after(response))
+        return slept
 
 
 class PoliteSession(requests.Session):
@@ -132,12 +167,12 @@ class PoliteSession(requests.Session):
 
     def request(self, method, url, **kwargs):
         kwargs.setdefault("timeout", TIMEOUT)
+        _local.host = key = gate_key(urlsplit(url).hostname)  # read by the retry counters (same thread)
+        _count(requests=1)
         # the gate is held through urllib3's backoff sleeps, so retries also slow that host down
-        with _gate(gate_key(urlsplit(url).hostname)):
+        with _gate(key):
             return super().request(method, url, **kwargs)
 
-
-_local = threading.local()
 
 
 def session() -> PoliteSession:

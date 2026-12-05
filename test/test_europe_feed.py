@@ -24,7 +24,7 @@ os.environ["TELEGRAM_CHAT_ID_EUROPE"] = "222"
 import scheduler_entrypoint as se
 from datetime import datetime, timedelta, timezone
 
-from db.models import JobPostingRow, RunLog, ScraperHealth
+from db.models import JobPostingRow, RunHostStats, RunLog, ScraperHealth
 from db.session import SessionLocal, init_db
 from notifier import telegram
 from scrapers import ats, http
@@ -413,6 +413,63 @@ def rotation() -> None:
     session.close()
 
 
+def cooldown() -> None:
+    """T25: per-host request/429 counters per run; a host with > half 429s in 2 runs in a row is skipped once."""
+    session = SessionLocal()
+    session.query(RunLog).delete()
+    session.query(RunHostStats).delete()
+    session.commit()
+    calls, fail, reports = [], set(), []
+
+    def scraper(company, host=None, traffic=None):
+        def run(self):
+            calls.append(company)
+            if traffic:  # what scrapers.http records for one request + its retries
+                http._local.host = traffic[0]
+                http._count(requests=traffic[1], http_429=traffic[2], retry_after_s=traffic[3])
+            if company in fail:
+                raise RuntimeError("429 Too Many Requests")
+            return [JobPosting(company, "1", "Software Intern", "London, UK", None)]
+        return type("S", (), {"company": company, "ats": "x", "ids": {"host": host} if host else {}, "run": run})()
+    eu = [scraper("a", traffic=("bad.test", 4, 3, 7)), scraper("b", traffic=("ok.test", 2, 0, 0)),
+          scraper("c", host="jobs.bad.test")]  # c has no traffic logged yet, but its host is bad.test
+    munich_a = scraper("a")
+
+    def main():
+        calls.clear()
+        with patch.dict(se.FEED_SCRAPERS, {"munich": [munich_a], "europe_tech": eu}), \
+                patch.object(sys, "argv", ["x", "--force"]), patch.object(se, "deliver_pending", lambda *a, **k: 0), \
+                patch.object(se, "notify_health_summary", reports.append):
+            se.main()
+        session.expire_all()
+        return calls[:]
+
+    assert main() == ["a", "a", "b", "c"]
+    stats = {(r.host, r.companies): (r.requests, r.http_429, r.http_5xx, r.retry_after_s, r.cooled_down)
+             for r in session.query(RunHostStats).filter_by(feed="europe_tech")}
+    assert stats == {("bad.test", "a"): (4, 3, 0, 7, 0), ("ok.test", "b"): (2, 0, 0, 0, 0)}, stats
+    assert not session.query(RunHostStats).filter_by(feed="munich").count()
+    fail.add("a")  # a failing run still counts its requests
+    assert main() == ["a", "a", "b", "c"] and not reports[-1].cooled
+    a = session.get(ScraperHealth, "europe_tech:a")
+    assert a.consecutive_failures == 1
+    # 2 runs in a row with 3/4 429s: bad.test is skipped this run, for a (history) and c (its host)
+    assert main() == ["a", "b"], "munich's a still runs"
+    assert reports[-1].cooled == [("europe_tech", "bad.test", ["a", "c"])]
+    a = session.get(ScraperHealth, "europe_tech:a")
+    assert a.consecutive_failures == 1 and a.last_incomplete.startswith("skipped: bad.test cool-down"), a.last_incomplete
+    assert session.get(ScraperHealth, "a").last_incomplete is None
+    assert _rows(session, "europe_tech", "a")["1"].missed_runs == 0
+    row = session.query(RunHostStats).filter_by(host="bad.test").order_by(RunHostStats.id.desc()).first()
+    assert (row.requests, row.cooled_down, row.companies) == (0, 1, "a,c")
+    with patch.object(telegram, "_send") as send:
+        assert telegram.notify_health_summary(reports[-1])
+    assert "Host cool-down" in send.call_args[0][0] and "europe_tech/bad.test — a, c" in send.call_args[0][0]
+    # released the run after, even though it 429s again
+    assert main() == ["a", "a", "b", "c"] and not reports[-1].cooled
+    session.close()
+
+
 @contextlib.contextmanager
 def self_log():
     import logging
@@ -436,6 +493,7 @@ def demo() -> None:
     schedule()
     incremental()
     rotation()
+    cooldown()
     print("ok")
 
 

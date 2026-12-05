@@ -54,5 +54,9 @@ FEEDS = {
         "workday_groups": 3,
         # True: tier-1 Workday tenants (registry "tier") are fetched every run, outside the rotation
         "workday_tier1_every_run": False,
+        # a host (scrapers.http gate key) that answered 429 to more than half of its requests in this many
+        # consecutive logged runs is skipped for one run (scrapers marked incomplete, health alert);
+        # unset = never (munich, whose scrapers don't use scrapers.http anyway)
+        "host_cooldown_after_runs": 2,
     },
 }

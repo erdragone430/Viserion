@@ -293,3 +293,16 @@ GitHub when the loop was created: T01 handles both.
 - With min_interval 3h each tenant is visited every ~9h, under full_pass_hours=24.
 - Tests: test_europe_feed.rotation (rotation/wrap, health untouched, --company, tier-1 flag, no key, dry run), test_migration v4.
   Whole suite green (.venv/bin/python). T26: README/FINAL_REPORT still say schema v3 -> mention v4; full europe dry run now = 1 group.
+
+## 2026-12-05T12:50Z T25
+- scrapers/http.py: per gate key (platform domain, e.g. myworkdayjobs.com) counts every attempt incl. urllib3 retries
+  (_CappedRetry.increment/sleep_for_retry, host via thread-local set in PoliteSession.request): requests, http_429,
+  http_5xx, retry_after_s. take_stats() drains. Munich scrapers use plain requests -> never counted.
+- scheduler: run_scraper drains stats around scraper.run() (failures too) into RunReport.host_stats/host_companies;
+  write_run_log stores them in new table run_host_stats (schema v5, _v5 CREATE TABLE, backup as before), pruned at 30 days.
+- Cool-down (FEEDS europe_tech host_cooldown_after_runs=2): host's last 2 rows all 429*2 > requests -> skip scrapers
+  whose company used it in those rows or whose ids.host maps to it; health.last_incomplete="skipped: <host> cool-down ...",
+  no failure/missed_runs. The cool-down run logs a cooled_down=1 row with 0 requests, which releases it next run.
+  Applied after the Workday rotation; not on --company / --dry-run. Health summary gets a "Host cool-down" section.
+- Dashboard: "HTTP load per host, last 7 days" table under scraper health (only if rows). Whole suite green (.venv/bin/python).
+- T26: README/FINAL_REPORT should say schema v5; run_host_stats gives the "load on the sites" numbers after Stage E.

@@ -45,6 +45,19 @@ def load_health() -> pd.DataFrame:
     )
 
 
+@st.cache_data(ttl=300)
+def load_host_stats() -> pd.DataFrame:
+    """Per feed and HTTP host over the last 7 days (run_host_stats, filled by scrapers.http via the scheduler)."""
+    return pd.read_sql(
+        "SELECT feed, host, count(*) AS runs, sum(requests) AS requests, sum(http_429) AS http_429, "
+        "sum(http_5xx) AS http_5xx, sum(retry_after_s) AS retry_after_s, sum(cooled_down) AS cool_downs, "
+        "max(started_at) AS last_run FROM run_host_stats WHERE started_at >= datetime('now', '-7 days') "
+        "GROUP BY feed, host ORDER BY sum(http_429) DESC, sum(requests) DESC",
+        engine,
+        parse_dates=["last_run"],
+    )
+
+
 all_df = load_postings()
 
 st.title("Job Postings Dashboard")
@@ -181,3 +194,9 @@ st.dataframe(
     width="stretch",
     hide_index=True,
 )
+
+hosts = load_host_stats()
+hosts = hosts[hosts["feed"] == feed]
+if not hosts.empty:
+    st.caption("HTTP load per host, last 7 days (attempts incl. retries; a cool-down skipped the host for one run)")
+    st.dataframe(hosts.drop(columns="feed"), width="stretch", hide_index=True)

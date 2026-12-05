@@ -85,3 +85,21 @@ class RunLog(Base):
     new = Column(Integer, nullable=False, server_default=text("0"))  # rows inserted this run (any notify_status)
     sent = Column(Integer, nullable=False, server_default=text("0"))  # jobs Telegram confirmed this run
     workday_group = Column(Integer)  # Workday rotation group fetched this run (feeds with workday_groups)
+
+
+class RunHostStats(Base):
+    """Per run, feed and HTTP host (scrapers.http gate key): requests and rate limiting. Pruned with run_log.
+
+    A row with cooled_down=1 marks a run that skipped the host (scheduler host cool-down)."""
+    __tablename__ = "run_host_stats"
+
+    id = Column(Integer, primary_key=True)
+    started_at = Column(DateTime, nullable=False)  # = run_log.started_at of the same run
+    feed = Column(Text, nullable=False)
+    host = Column(Text, nullable=False)
+    companies = Column(Text)  # comma-separated slugs that used (or were skipped for) the host this run
+    requests = Column(Integer, nullable=False, server_default=text("0"))  # attempts, retries included
+    http_429 = Column(Integer, nullable=False, server_default=text("0"))
+    http_5xx = Column(Integer, nullable=False, server_default=text("0"))
+    retry_after_s = Column(Integer, nullable=False, server_default=text("0"))  # seconds slept on Retry-After
+    cooled_down = Column(Integer, nullable=False, server_default=text("0"))

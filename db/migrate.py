@@ -17,6 +17,8 @@ v2 -> v3 (incremental fetch): scraper_health gains last_full_pass_at.
 
 v3 -> v4 (Workday rotation): run_log gains workday_group.
 
+v4 -> v5 (rate-limit telemetry): new table run_host_stats.
+
 A verified copy of the DB file is written to <db>.bak-<UTC timestamp> before
 any change (the KEEP_BACKUPS newest are kept); if that fails nothing is touched. The steps run in one
 transaction, so a failure mid-way leaves the DB exactly as it was.
@@ -33,11 +35,11 @@ from datetime import datetime, timezone
 from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlalchemy.schema import CreateTable
 
-from .models import JobPostingRow
+from .models import JobPostingRow, RunHostStats
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 KEEP_BACKUPS = 5
 
 
@@ -104,6 +106,10 @@ def _v4(con: sqlite3.Connection) -> None:
         con.execute("ALTER TABLE run_log ADD COLUMN workday_group INTEGER")
 
 
+def _v5(con: sqlite3.Connection) -> None:
+    con.execute(str(CreateTable(RunHostStats.__table__, if_not_exists=True).compile(dialect=sqlite_dialect.dialect())))
+
+
 def migrate(engine) -> None:
     """Bring an existing DB up to SCHEMA_VERSION. Fresh DBs are just stamped (create_all builds the current schema)."""
     raw = engine.raw_connection()
@@ -124,7 +130,7 @@ def migrate(engine) -> None:
             try:
                 con.execute("BEGIN IMMEDIATE")
                 # looked up at call time so tests can patch a step
-                for step in [_v1, _v2, _v3, _v4][version:]:
+                for step in [_v1, _v2, _v3, _v4, _v5][version:]:
                     step(con)
                 con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 con.execute("COMMIT")

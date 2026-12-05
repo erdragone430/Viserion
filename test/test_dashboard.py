@@ -15,7 +15,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{TMP}/test.db"
 
 from streamlit.testing.v1 import AppTest
 
-from db.models import JobPostingRow, ScraperHealth
+from db.models import JobPostingRow, RunHostStats, ScraperHealth
 from db.session import SessionLocal, init_db
 
 NOW = datetime(2026, 12, 1, 10, 0)
@@ -38,6 +38,10 @@ def _seed() -> None:
                           seeded_at=NOW, last_job_count=1, last_incomplete="page cap hit, listing incomplete"),
             ScraperHealth(company="europe_tech:chips", feed="europe_tech", ats="greenhouse", consecutive_failures=3,
                           last_error="boom"),
+            RunHostStats(started_at=datetime.now(), feed="europe_tech", host="myworkdayjobs.com", companies="bank",
+                         requests=10, http_429=6, http_5xx=1, retry_after_s=0),
+            RunHostStats(started_at=datetime.now(), feed="europe_tech", host="myworkdayjobs.com", companies="bank",
+                         cooled_down=1),
         ])
         s.commit()
 
@@ -57,6 +61,7 @@ def demo() -> None:
     assert _shown(at) == {"Werkstudent Software"}, _shown(at)
     assert [m.label for m in at.multiselect] == ["Company"]
     assert list(at.dataframe[1].value["company"]) == ["acme"]
+    assert len(at.dataframe) == 2, "no host stats for munich -> no table"
 
     at.segmented_control(key="feed").set_value("europe_tech").run()
     assert not at.exception, at.exception
@@ -75,6 +80,8 @@ def demo() -> None:
     assert list(health["company"]) == ["europe_tech:chips", "europe_tech:bank"], list(health["company"])
     metrics = {m.label: m.value for m in at.metric}
     assert metrics["Failing"] == "1" and metrics["Incomplete last run"] == "1" and metrics["Not seeded yet"] == "1", metrics
+    hosts = at.dataframe[2].value
+    assert hosts[["host", "runs", "requests", "http_429", "cool_downs"]].values.tolist() == [["myworkdayjobs.com", 2, 10, 6, 1]], hosts
     print("ok")
 
 
