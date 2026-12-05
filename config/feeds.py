@@ -38,8 +38,9 @@ FEEDS = {
         # (drop > store > notify), so a tech-only chat never drops a non-tech posting, it only stores it
         "role_family_policy": {
             "software": "notify", "data_ml": "notify", "quant": "notify", "hardware_embedded": "notify",
-            "security": "notify", "it_infra": "notify", "research": "notify", "engineering": "notify",
-            "product": "store", "finance_business": "store", "other": "store",
+            "security": "notify", "it_infra": "notify", "research": "notify", "controls_robotics": "notify",
+            # engineering = mechanical / systems / test / production titles: stored, not notified (owner, 2026-12-05)
+            "engineering": "store", "product": "store", "finance_business": "store", "other": "store",
         },
         # stored in job_postings.priority; 1 = top, higher = less important (default 1)
         "priority": {"junior": 2},

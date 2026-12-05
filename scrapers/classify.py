@@ -2,7 +2,7 @@
 
 seniority(): intern / working_student / placement / graduate / junior / experienced / unknown.
 role_family(): software / data_ml / quant / hardware_embedded / security / it_infra / product /
-research / finance_business / engineering / other. classify(): both plus geo, remote, clearance, category, tier.
+research / controls_robotics / finance_business / engineering / other. classify(): both plus geo, remote, clearance, category, tier.
 
 ponytail: keyword regexes, first match wins in a fixed order. Upgrade path if precision ever
 matters more: per-language token lists + a scored match, or an LLM pass on `unknown` only.
@@ -97,14 +97,23 @@ _FAMILIES = [  # order matters: first hit wins
     ("data_ml", _rx(r"data", r"machine learning", r"ml", r"ai", r"k[uü]nstliche intelligenz", r"deep learning", r"nlp",
                     r"llm\w*", r"computer vision", r"analytics", r"mlops", r"daten\w*", r"donn[ée]es", r"dati",
                     r"datos", r"intelligence artificielle", r"ia", r"generative", r"g[ée]n[ée]rative", r"statistic\w*")),
+    # control theory / automation / robotics / GNC: before hardware and software ("Robotics Software Engineer")
+    ("controls_robotics", _rx(r"control engineer\w*", r"controls?(?: systems?)? engineer\w*", r"control systems?",
+                              r"controls engineering", r"automatic control", r"control theory", r"motion control",
+                              r"flight control\w*", r"guidance", r"gnc", r"navigation and control", r"mpc",
+                              r"regelungstechni\w*", r"regelungs\w*", r"automatique", r"controlli automatici",
+                              r"automazione", r"automatica", r"control autom[aá]tico", r"(?<!test )automation engineer\w*",
+                              r"industrial automation", r"automatisierungstechni\w*", r"automatisierung\w*",
+                              r"plc", r"scada", r"robotic\w*", r"robotik\w*", r"robotique", r"robotica", r"rob[oó]tica",
+                              r"autonom\w*", r"motion planning", r"path planning")),
     ("hardware_embedded", _rx(r"embedded", r"eingebettet\w*", r"firmware", r"hardware", r"fpga", r"asic", r"vlsi",
                               r"electronic\w*", r"elektronik\w*", r"[ée]lectronique", r"electrical", r"elektrotechnik",
                               r"pcb", r"rf", r"chip", r"semiconductor", r"avionic\w*", r"mechatroni\w*", r"silicon",
                               r"verification\w*", r"systemes embarqu[ée]s", r"embarqu[ée]", r"antenna\w*", r"microwave", r"optical",
                               r"ic design", r"detector\w*", r"hochfrequenz\w*", r"nachrichtentechnik", r"elektro\w*",
-                              r"system ip", r"power engineer\w*", r"gnc")),
+                              r"system ip", r"power engineer\w*", r"inbyggda")),
     ("software", _rx(r"software\w*", r"developer", r"entwickler\w*", r"softwareentwickl\w*", r"d[ée]veloppeu[rs]\w*",
-                     r"sviluppatore", r"desarrollador\w*", r"programist\w*", r"ontwikkelaar", r"programmer",
+                     r"sviluppatore", r"desarrollador\w*", r"mjukvar\w*", r"utvecklare", r"programist\w*", r"ontwikkelaar", r"programmer",
                      r"backend", r"back-end", r"frontend", r"front-end", r"full[- ]?stack", r"ios", r"android",
                      r"mobile", r"web", r"java\w*", r"python", r"c\+\+", r"golang", r"rust", r"kotlin",
                      r"\w*informati(?:[ck]\w*|que)", r"informationstechni\w*", r"computer science", r"test automation", r"qa",
@@ -125,7 +134,7 @@ _FAMILIES = [  # order matters: first hit wins
                              r"economist", r"wealth", r"asset management", r"equit(?:y|ies)", r"credit", r"kyc", r"aml")),
     # last: an engineering title that no family above claims (systems, mechanical, test, production, ...)
     ("engineering", _rx(r"\w*engineer\w*", r"\w*ing[ée]nieur\w*", r"\w*ingenieur\w*", r"technici\w*", r"\w*technik",
-                        r"robotic\w*", r"automat\w*", r"mechani\w*", r"aerospace", r"avionics", r"systems?",
+                        r"mechani\w*", r"aerospace", r"avionics", r"systems?",
                         r"syst[eè]mes?", r"systeme?", r"digital\w*")),
 ]
 

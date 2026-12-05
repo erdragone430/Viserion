@@ -105,10 +105,11 @@ def policy() -> None:
           JobPosting("c", "b", "Data Science Intern", "Paris, France", None),       # notify x notify -> notify
           JobPosting("c", "c", "Senior Marketing Manager", "Paris, France", None),  # drop x store -> drop
           JobPosting("c", "d", "Software Engineer", "Paris, France", None),         # store x notify -> store
-          JobPosting("c", "e", "Graduate Systems Engineer", "Paris, France", None)]  # engineering -> notify
+          JobPosting("c", "e", "Graduate Systems Engineer", "Paris, France", None),  # engineering -> store
+          JobPosting("c", "f", "Praktikum Regelungstechnik", "Munich, Germany", None)]  # controls_robotics -> notify
     got = {p.external_id: (c["role_family"], n) for p, c, n in se.apply_policy("europe_tech", plain, ps)}
     assert got == {"a": ("finance_business", False), "b": ("data_ml", True), "d": ("software", False),
-                   "e": ("engineering", True)}, got
+                   "e": ("engineering", False), "f": ("controls_robotics", True)}, got
     with patch.dict(se.FEEDS["europe_tech"]["role_family_policy"], {"finance_business": "drop"}):
         assert "a" not in {p.external_id for p, _, _ in se.apply_policy("europe_tech", plain, ps)}
     # munich: everything, unclassified
@@ -333,7 +334,7 @@ def incremental() -> None:
     serve = patch.object(ats, "session", lambda: type("S", (), {"request": request})())
 
     def run(ids):
-        listing[:] = [{"title": f"Graduate Engineer {i}", "externalPath": f"/job/{i}", "locationsText": "London",
+        listing[:] = [{"title": f"Graduate Software Engineer {i}", "externalPath": f"/job/{i}", "locationsText": "London",
                        "bulletFields": [f"R{i}"]} for i in ids]  # newest first
         calls.clear()
         with serve, patch.object(se, "notify_new_job", return_value=True):
@@ -381,7 +382,7 @@ def incremental_seen() -> None:
 
     def run(ids):
         # every other posting is senior -> dropped by the policy, so no page is all STORED ids
-        listing[:] = [{"title": f"{'Senior' if i % 2 else 'Graduate'} Engineer {i}", "externalPath": f"/job/{i}",
+        listing[:] = [{"title": f"{'Senior' if i % 2 else 'Graduate'} Software Engineer {i}", "externalPath": f"/job/{i}",
                        "locationsText": "London", "bulletFields": [f"S{i}"]} for i in ids]
         calls.clear()
         with patch.object(ats, "session", lambda: type("S", (), {"request": request})()), \

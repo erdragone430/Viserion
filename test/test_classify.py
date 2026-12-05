@@ -28,6 +28,18 @@ CASES = [
     ("Werkstudent (w/m/d) - Technical Support", None, "working_student", "it_infra"),
     ("2027 Summer Analyst - Strats", None, "intern", "quant"),
     ("Graduate Systems Engineer", None, "graduate", "engineering"),
+    # controls / robotics / GNC are their own (notified) family; mechanical/systems stay "engineering" (stored)
+    ("Praktikum Regelungstechnik (m/w/d)", None, "intern", "controls_robotics"),
+    ("Werkstudent Regelungs- und Automatisierungstechnik", None, "working_student", "controls_robotics"),
+    ("Control Systems Engineer - Graduate Programme 2027", None, "graduate", "controls_robotics"),
+    ("GNC Engineer Intern", None, "intern", "controls_robotics"),
+    ("Stage - Ingénieur Automatique et Commande (H/F)", None, "intern", "controls_robotics"),
+    ("Tirocinio Controlli Automatici", None, "intern", "controls_robotics"),
+    ("Robotics Software Engineer Intern", None, "intern", "controls_robotics"),
+    ("Internship Autonomous Systems", None, "intern", "controls_robotics"),
+    ("Flight Controls Engineer Placement", None, "placement", "controls_robotics"),
+    ("Test Automation Engineer Intern", None, "intern", "software"),
+    ("Mechanical Design Engineer Intern", None, "intern", "engineering"),
     ("#Discover I 2027-2028 MANUFACTURING ENGINEERING S19 Internship", None, "intern", "engineering"),
     ("Stress Engineer Intern (f/m)", None, "intern", "engineering"),
     ("STAGE 2027 - Ingénieur Production (ALL GENDER)", None, "intern", "engineering"),
@@ -123,7 +135,7 @@ CASES = [
     ("Examensarbete 30hp inom analys av produktionsdata", None, "intern", "other"),
     ("Summer job 2027 for university/college and high school students", None, "intern", "other"),
     ("LIA-praktik Arboga", None, "intern", "other"),
-    ("Juniora mjukvaruutvecklare inom inbyggda system", None, "junior", "engineering"),
+    ("Juniora mjukvaruutvecklare inom inbyggda system", None, "junior", "hardware_embedded"),
     ("Harjoittelija, ohjelmistokehitys", None, "intern", "other"),
 ]
 

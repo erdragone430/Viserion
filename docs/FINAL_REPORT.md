@@ -77,7 +77,9 @@ loads 98 scrapers + 11 watchers.
 | T34 dry run (current registry, 98 scrapers) | 1 832 | 702 | 1 130 |
 
 Families notified: software, data_ml, quant, hardware_embedded, security, it_infra,
-research, engineering. product / finance_business / other are stored only (dashboard).
+research, controls_robotics. engineering (mechanical / systems / test / production, owner
+decision 2026-12-05) / product / finance_business / other are stored only (dashboard).
+The counts above were measured with engineering still notified, so real numbers are lower.
 Nothing is dropped because of the role family.
 
 ## Page watchers (T33)

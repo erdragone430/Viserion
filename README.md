@@ -172,7 +172,8 @@ country/city via `scrapers/geo.py`, remote, clearance) and filtered by
 
 The role family then applies on top (`role_family_policy`, the stricter result wins):
 software, data_ml, quant, hardware_embedded, security, it_infra, research and
-engineering are notified; product, finance_business and other are only stored
+controls_robotics (control engineering, automation, robotics, GNC) are notified;
+engineering (mechanical, systems, test, production), product, finance_business and other are only stored
 (`notify_status='suppressed'`), never dropped.
 
 Postings with no Europe/UK location are dropped unless the adapter's request is
