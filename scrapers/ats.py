@@ -28,6 +28,7 @@ import html
 import json
 import logging
 import re
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -737,6 +738,86 @@ class AmazonJobs(AtsAdapter):
         return out
 
 
+class RheinmetallJobs(AtsAdapter):
+    """ids: entry_levels (optional, default ENTRY_LEVELS), request_budget (optional, default 70: 4 variants x 17 pages).
+
+    The JSON the rheinmetall.com Nuxt front end loads for its job search (robots.txt only blocks
+    non-en/de job pages; the imprint has no terms on automated access). Verified 2026-12-05:
+    GET https://www.rheinmetall.com/api/en/search/job?filter=<encodeURIComponent(JSON)>&page=N (1-based,
+    fixed 12 per page; the site URL-encodes the JSON once more, requests does the same)
+    -> {elements: {hits, pages, filter[facets, global counts], results[{id "955760_en", url "/en/job/<slug>/955760",
+    date "2026-01-26T00:00:00+01:00", title, content (keywords), companyName, occupationalArea,
+    entryLevel, countries [["Germany"]], cities [["Bremen"]]}]}}.
+    1396 postings (Germany 1089, CH, AT, HU, ES, RO, NL, UK, CA, AU, US ...); the five early-career
+    entry levels give 203. Berufsausbildung (vocational apprenticeships, 78) is left out.
+    The paging is broken server-side: results have no stable order, so pages overlap (17 pages of the
+    203 held 171 distinct jobs; no sort parameter exists). Each (filter, page) answer is repeatable, and an
+    equivalent filter (adding all workingHours values, in another order) reorders, so it pages again
+    with the next variant until it has `hits` distinct jobs (live: 3 passes, ~50 requests).
+    ponytail: brute-force passes; if the budget bites, slice by facet so each query fits one page.
+    """
+    ats = "rheinmetall"
+    page_size = 12
+    request_budget = 70
+    URL = "https://www.rheinmetall.com/api/en/search/job"
+    ENTRY_LEVELS = ("Praktikum", "Werkstudententtigkeit", "Berufseinsteiger", "Abschlussarbeit", "Duales Studium")
+    HOURS = ("Vollzeit", "Teilzeit", "VollzeitTeilzeit")
+
+    def fetch_raw(self) -> Any:
+        budget = int(self.ids.get("request_budget", self.request_budget))
+        levels = list(self.ids.get("entry_levels") or self.ENTRY_LEVELS)
+        variants = [{"entryLevel": levels}] + [{"entryLevel": levels, "workingHours": list(self.HOURS[i:] + self.HOURS[:i])}
+                                               for i in range(len(self.HOURS))]
+        jobs: dict[str, dict] = {}
+        requests_made, hits = 0, None
+        for flt in variants:
+            param = urllib.parse.quote(json.dumps(flt, separators=(",", ":")))
+            page = 1
+            while True:
+                if requests_made >= budget:
+                    self.incomplete = True
+                    logger.warning("rheinmetall/%s: request budget %d used up with %d of %s jobs, listing incomplete",
+                                   self.company, budget, len(jobs), hits)
+                    return list(jobs.values())
+                requests_made += 1
+                try:
+                    data = self._json("GET", self.URL, params={"filter": param, "page": page}).get("elements") or {}
+                except Exception as exc:
+                    self._partial(exc, len(jobs))
+                    return list(jobs.values())
+                hits = data.get("hits") or 0
+                batch = data.get("results") or []
+                for j in batch:
+                    jobs.setdefault(str(j.get("id")).split("_")[0], j)
+                if len(jobs) >= hits:
+                    return list(jobs.values())
+                if not batch or page >= (data.get("pages") or 0):
+                    break
+                page += 1
+        self.incomplete = True  # every variant paged and still short of hits
+        logger.warning("rheinmetall/%s: %d of %s jobs after all passes, listing incomplete", self.company, len(jobs), hits)
+        return list(jobs.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for j in raw:
+            # countries[i] goes with cities[i] (a multi-site posting has several cities in one group)
+            countries = [(g or [""])[0] for g in j.get("countries") or []]
+            locs = [", ".join(filter(None, (city, countries[min(i, len(countries) - 1)] if countries else "")))
+                    for i, group in enumerate(j.get("cities") or []) for city in group or []] or countries
+            out.append(self._posting(
+                external_id=str(j["id"]).split("_")[0],
+                title=(j.get("title") or "").strip(),
+                locations=locs,
+                url=f"https://www.rheinmetall.com{j['url']}" if j.get("url") else None,
+                department=j.get("occupationalArea") or None,
+                posted_at=_iso(j.get("date")),
+                description=" | ".join(filter(None, (j.get("companyName"), j.get("entryLevel"), j.get("content"))))
+                or None,
+            ))
+        return out
+
+
 def _text(html_fragment: str | None) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", html_fragment or ""))).strip()
 
@@ -959,7 +1040,8 @@ def _strip_postcode(location: str) -> str:
 
 
 class SuccessFactors(AtsAdapter):
-    """ids: host (the SAP SuccessFactors Recruiting Marketing "RMK" career site, e.g. "jobs.example.com").
+    """ids: host (the SAP SuccessFactors Recruiting Marketing "RMK" career site, e.g. "jobs.example.com"),
+    country (optional ISO-2, appended to the slug city when tiles show no location, e.g. "DE").
 
     career*.successfactors.eu itself is robots "Disallow: /", and RMK sites disallow /services/ (the RSS
     feed), but allow the server-rendered search: GET https://{host}/search/?q=&startrow=N (25 per page,
@@ -968,10 +1050,13 @@ class SuccessFactors(AtsAdapter):
     divs; several locations joined by " • ") and the classic table (<tr class="data-row"> with jobLocation,
     jobDepartment, jobDate spans). Locations look like "Ulm, DE, 89077" (postcode stripped).
     Verified 2026-12-04: jobs.hensoldt.net 481 (tiles), jobs.cfm.com 21 (tiles), careers.qinetiq.com 183 (table).
+    2026-12-05: jobs.knds.de 284 (German "Es werden 1 bis 25 von 284", tiles with title only).
     """
     ats = "successfactors"
     page_size = 25
     ROW = re.compile(r'<li class="job-tile |<tr class="data-row')
+    # on the tag-stripped page; the old untagged \D* version matched "Results.init({ ... 2" in a script (KNDS)
+    TOTAL = re.compile(r"(?:Showing|Results|Es werden)\s+\d+\s*(?:to|bis|-|–)\s*\d+\s+(?:of|von)\s+([\d,.]+)")
 
     def fetch_raw(self) -> Any:
         pages, start, total = [], 0, None
@@ -984,7 +1069,7 @@ class SuccessFactors(AtsAdapter):
                 break
             pages.append(resp.text)
             rows = len(self.ROW.findall(resp.text))
-            m = re.search(r"(?:Showing|Results)\D*\d+\D+\d+\D*?\b(?:of|von)\b\D*?([\d,.]+)", resp.text)
+            m = self.TOTAL.search(re.sub(r"<[^>]+>", " ", resp.text))
             total = int(re.sub(r"\D", "", m.group(1))) if m else total
             start += rows
             if not rows or (total is not None and start >= total):
@@ -1003,7 +1088,9 @@ class SuccessFactors(AtsAdapter):
                 fields = {k: _text(v) for k, v in re.findall(r'desktop-section-(\w+)-value">(.*?)</div>', row, re.S)}
                 for k, v in re.findall(r'class="job(Location|Department|Date)">(.*?)</span>', row, re.S):
                     fields.setdefault(k.lower(), _text(v))
-                locs = fields.get("multilocation") or fields.get("location") or ""
+                # tiles without a location section (jobs.knds.de): the city is the slug's first segment
+                locs = fields.get("multilocation") or fields.get("location") or ", ".join(filter(None, [
+                    urllib.parse.unquote(href.split("/")[2].split("-")[0]), self.ids.get("country")]))
                 date = fields.get("date") or ""
                 try:
                     posted = datetime.strptime(date, "%b %d, %Y").replace(tzinfo=timezone.utc)
@@ -1210,5 +1297,5 @@ class SgCareers(AtsAdapter):
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
     Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop, Beesite, SgCareers,
-    AmazonJobs,
+    AmazonJobs, RheinmetallJobs,
 )}

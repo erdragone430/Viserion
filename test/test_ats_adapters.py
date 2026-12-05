@@ -309,6 +309,34 @@ def demo() -> None:
     a = ats.SuccessFactors("acme", host="jobs.example.com")
     ps, _ = run(a, html_page("successfactors/tiles1.html"), Resp(error=RuntimeError("503")))
     assert len(ps) == 2 and a.incomplete
+    # German total ("Es werden 1 bis 2 von 2"), a "Results.init(" script must not be read as the total,
+    # tiles without a location section: city from the URL slug + ids country
+    a = ats.SuccessFactors("knds_deutschland", host="jobs.example.com", country="DE")
+    ps, calls = run(a, html_page("successfactors/tiles_noloc_de.html"))
+    assert len(calls) == 1 and not a.incomplete
+    assert [p.locations for p in ps] == [["Kassel, DE"], ["München, DE"]], [p.locations for p in ps]
+    assert ps[0].title == "Werkstudent Entwicklung (m/w/d) EMV" and [classify(p)["country"] for p in ps] == ["DE", "DE"]
+    assert ats.SuccessFactors.TOTAL.search("Showing 1 to 25 of 1,481 Jobs").group(1) == "1,481"
+
+    # Rheinmetall: pages overlap server-side, so it re-pages with an equivalent filter until it has `hits` jobs
+    a = ats.RheinmetallJobs("rheinmetall")
+    ps, calls = run(a, load("rheinmetall/page1.json"), load("rheinmetall/page2.json"),
+                    load("rheinmetall/variant_page1.json"))
+    assert [c[2]["page"] for c in calls] == [1, 2, 1] and not a.incomplete
+    from urllib.parse import unquote
+    assert json.loads(unquote(calls[0][2]["filter"])) == {"entryLevel": list(ats.RheinmetallJobs.ENTRY_LEVELS)}
+    assert json.loads(unquote(calls[2][2]["filter"]))["workingHours"] == ["Vollzeit", "Teilzeit", "VollzeitTeilzeit"]
+    assert [p.external_id for p in ps] == ["955760", "1183157", "1226528", "987899"]
+    assert ps[1].locations == ["Neckarsulm, Germany", "Neuss - Werk Niederrhein, Germany"], ps[1].locations
+    assert ps[0].url == "https://www.rheinmetall.com/en/job/praktikant___grafikdesigner__m_w_d_/955760"
+    assert ps[0].posted_at.isoformat() == "2026-01-26T00:00:00+01:00" and ps[0].department == "IT und Software"
+    assert [classify(p)["country"] for p in ps] == ["DE", "DE", "CH", "DE"]
+    assert [classify(p)["seniority"] for p in ps[:3]] == ["intern", "working_student", "working_student"], \
+        [classify(p)["seniority"] for p in ps]
+    # budget: stops (incomplete) instead of paging forever
+    a = ats.RheinmetallJobs("rheinmetall", request_budget=2)
+    ps, calls = run(a, load("rheinmetall/page1.json"), load("rheinmetall/page2.json"))
+    assert len(ps) == 3 and a.incomplete
 
     # job-shop (Deutsche Börse): /search noscript list, JSON-LD job pages only for non-experienced titles
     a = ats.JobShop("acme", host="careers.example.com")
@@ -378,7 +406,7 @@ def demo() -> None:
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
                                  "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
                                  "talentbrew", "goldman", "bofa", "successfactors", "jobshop", "beesite",
-                                 "sgcareers", "amazon"}
+                                 "sgcareers", "amazon", "rheinmetall"}
     print("ok")
 
 

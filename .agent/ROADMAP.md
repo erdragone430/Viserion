@@ -310,7 +310,11 @@ the quote and move on.
     adapter) BLOCKED: their careers footers link site terms that ban robots/scrapers/data mining (quotes in
     docs/tier1_recheck.md). Registry blocked + locked (local). Tier 1 still 29/40; custom_needed 48 -> 46.
   - Same requirements as T29.
-- [ ] T31 Dedicated adapters: Rheinmetall, KNDS Deutschland
+- [x] T31 Dedicated adapters: Rheinmetall, KNDS Deutschland
+  - Done 2026-12-05: ats.RheinmetallJobs ("rheinmetall"): rheinmetall.com /api/en/search/job, 5 early-career
+    entry levels (203); server-side paging overlaps, so it re-pages with equivalent filters until it has `hits`
+    (live 203/203, ~60 s, budget 70). KNDS Deutschland = SuccessFactors jobs.knds.de (284; fixed the shared
+    SuccessFactors total regex + slug-city fallback); KNDS UK split into its own knds_uk entry (teamtailor).
   - Same requirements as T29. KNDS Deutschland must cover the German entities (today only
     the KNDS UK Teamtailor board is covered); keep the UK board as its own entry.
 - [ ] T32 Dedicated adapters: BAE Systems, Saab, Quantum Systems

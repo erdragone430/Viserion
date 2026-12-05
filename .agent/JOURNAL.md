@@ -378,3 +378,23 @@ GitHub when the loop was created: T01 handles both.
   acquire, copy or monitor any portion of the Site". No Avature adapter written (no remaining user).
 - Registry (gitignored, local): both status blocked + locked, quotes in notes. docs/tier1_recheck.md + docs/ats_report.md
   updated (custom_needed 48 -> 46, blocked 4 -> 6). No code changed; suite run green. FINAL_REPORT (T34): list both.
+
+## 2026-12-05T15:15Z T31
+- New ats.RheinmetallJobs ("rheinmetall"): GET www.rheinmetall.com/api/en/search/job?filter=<url-encoded JSON
+  {"entryLevel":[Praktikum, Werkstudententtigkeit, Berufseinsteiger, Abschlussarbeit, Duales Studium]}>&page=N, 12/page fixed.
+  Server-side paging is broken (no stable order, pages overlap: 17 pages -> 171 of 203 distinct, no sort param; facet
+  counts are global so facet slicing would need many probes). Fix: page again with equivalent filters (+ all workingHours
+  values, rotated) until distinct == hits; budget 70 (4 variants x 17) -> incomplete. Live: 203/203 in ~60 s.
+  robots.txt allows /api and /en/job; imprint has no automated-access terms. Berufsausbildung (vocational) left out.
+- KNDS Deutschland: knds.com/de/karriere links jobs.knds.de = SuccessFactors RMK (284 jobs). Shared SuccessFactors bug
+  fixed: the total regex ("Results\D*...") matched a "Results.init({" script -> total 2 -> stopped after page 1;
+  now matched on tag-stripped text incl. German "Es werden 1 bis 25 von 284". KNDS tiles have no location section:
+  city = URL slug's first segment + new optional ids "country" ("Kassel, DE"). Existing SF fixtures still pass.
+  knds.com imprint only has a generic copyright clause (no robots/scraping wording) -> proceeded; FLAG for owner in T34.
+  knds.com pages carry an F5 TSPD script but serve content; jobs.knds.de has none. TalentLink (rheinmetall.recruitmentplatform /
+  emea3) is robots Disallow: / -> not used.
+- Registry (gitignored, local): rheinmetall verified+locked; knds_deutschland -> successfactors {host jobs.knds.de, country DE};
+  new knds_uk entry (teamtailor kndsuk, tier 3 defense). ats_report regenerated (verified 100 -> 102, custom_needed 46 -> 45).
+- Dry runs (.agent/tmp/t31, --dry-run --force --company): knds_deutschland 284 -> 260 kept (17 notify), knds_uk 14 (0 notify,
+  all seniority unknown), rheinmetall 203 -> 200 kept (88 notify; DE 181, CH 8, AT 6, ES 3, NL 2). Whole suite green.
+- Classifier oddity seen (not fixed, not T31): "Schülerpraktikant ..." -> seniority graduate.

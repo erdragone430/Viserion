@@ -1,11 +1,11 @@
-# ATS discovery report — 2026-12-05T15:00:07Z
+# ATS discovery report — 2026-12-05T15:13:40Z
 
-156 companies (+1 covered by another entry).
+157 companies (+1 covered by another entry).
 
 | status | count |
 |---|---|
-| verified | 100 |
-| custom_needed | 46 |
+| verified | 102 |
+| custom_needed | 45 |
 | blocked | 6 |
 | failed | 4 |
 
@@ -16,12 +16,13 @@
 | workday | 10 |
 | smartrecruiters | 5 |
 | eightfold | 5 |
-| successfactors | 3 |
+| successfactors | 4 |
 | lever | 3 |
 | icims | 2 |
 | oracle | 2 |
 | jobshop | 1 |
 | teamtailor | 1 |
+| rheinmetall | 1 |
 | amazon | 1 |
 | talentbrew | 1 |
 | ibm | 1 |
@@ -35,11 +36,11 @@
 |---|---|---|---|---|---|
 | 1 | 29 | 0 | 4 | 1 | 6 |
 | 2 | 45 | 0 | 18 | 1 | 0 |
-| 3 | 26 | 0 | 24 | 2 | 0 |
+| 3 | 28 | 0 | 23 | 2 | 0 |
 
 - Tier 1: 29/40 verified with a built adapter (72%)
 - Tier 2: 45/64 verified with a built adapter (70%)
-- Tier 3: 26/52 verified with a built adapter (50%)
+- Tier 3: 28/53 verified with a built adapter (52%)
 - **Tier 1+2: 74/104 (71%)**
 
 ## Check: verified but tiny board (< 5 jobs) — may be a subsidiary / regional board, not the main one
@@ -94,7 +95,6 @@
 | 3 | OHB | defense | custom |  | no known ATS signature on the careers pages; HTTP 404 https://www.ohb.de/en/careers; registry URL failed, used https://www.ohb.de/career |
 | 3 | QuestDB | database | custom |  | no known ATS signature on the careers pages |
 | 3 | Rabobank | bank | custom |  | no known ATS signature on the careers pages; HTTP 403 https://rabobank.jobs/ |
-| 3 | Rheinmetall | defense | custom |  | no known ATS signature on the careers pages |
 | 3 | Rolls-Royce | defense | custom |  | no known ATS signature on the careers pages |
 | 3 | Saab | defense | custom |  | no known ATS signature on the careers pages; HTTP 404 https://www.saab.com/careers; registry URL failed, used https://www.saab.com/career |
 | 3 | Siemens | software | custom | yes | no known ATS signature on the careers pages |
@@ -236,7 +236,6 @@
 | 3 | OHB | custom_needed | custom |  | — |
 | 3 | QuestDB | custom_needed | custom |  | — |
 | 3 | Rabobank | custom_needed | custom |  | — |
-| 3 | Rheinmetall | custom_needed | custom |  | — |
 | 3 | Rolls-Royce | custom_needed | custom |  | — |
 | 3 | Saab | custom_needed | custom |  | — |
 | 3 | Siemens | custom_needed | custom |  | — |
@@ -254,7 +253,8 @@
 | 3 | GetYourGuide | verified | ashby | org=getyourguide | 73 |
 | 3 | Grafana Labs | verified | greenhouse | board_token=grafanalabs | 137 |
 | 3 | IBM | verified | ibm | countries=['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Iceland', 'Ireland', 'Italy', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Malta', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Romania', 'Serbia', 'Slovakia', 'Slovenia', 'Spain', 'Sweden', 'Switzerland', 'United Kingdom'] | — |
-| 3 | KNDS Deutschland | verified | teamtailor | subdomain=kndsuk | 14 |
+| 3 | KNDS Deutschland | verified | successfactors | host=jobs.knds.de, country=DE | 284 |
+| 3 | KNDS UK | verified | teamtailor | subdomain=kndsuk | 14 |
 | 3 | Leonardo | verified | workday | host=leonardocompany.wd3.myworkdayjobs.com, tenant=leonardocompany, site=LeonardoCareerSite, facets=7 countries | 824 |
 | 3 | Lloyds Banking Group | verified | workday | host=lbg.wd3.myworkdayjobs.com, tenant=lbg, site=lbg_Careers | 111 |
 | 3 | Miro | verified | ashby | org=miro | 13 |
@@ -263,6 +263,7 @@
 | 3 | Parloa | verified | ashby | org=parloa | 42 |
 | 3 | Polars | verified | recruitee | subdomain=polars | 1 |
 | 3 | QinetiQ | verified | successfactors | host=careers.qinetiq.com | 180 |
+| 3 | Rheinmetall | verified | rheinmetall |  | 203 |
 | 3 | Schonfeld | verified | greenhouse | board_token=schonfeld | 64 |
 | 3 | Société Générale | verified | sgcareers | host=careers.societegenerale.com | 1056 |
 | 3 | State Street | verified | workday | host=statestreet.wd1.myworkdayjobs.com, tenant=statestreet, site=Global | 933 |
