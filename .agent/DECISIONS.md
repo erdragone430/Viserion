@@ -24,3 +24,11 @@
 - Coverage target 75% of tier 1+2: best effort, reported, not a blocker.
 - Notify policy: see ROADMAP T04.
 - Munich must behave exactly as before. Always.
+- Lockheed Martin UK (added 2026-12-05, part of T28): its Eightfold entry
+  (lockheedmartin.eightfold.ai) has no location filter, so it pages the global board
+  (6721 jobs, mostly US) and hits the page cap. In T28, add server-side Europe location
+  filters the way Microsoft's Eightfold entry does (UK first, plus any European LM sites the
+  API exposes), confirm with a live fetch that UK postings come back in a few requests with
+  no page cap, update the registry entry and fixtures.
+- Task ids: the roadmap has two "T27" lines. The one "proposed by T26" is the incremental-fetch
+  fix (call it T26b in commits and the journal); "T27 Notify only tech roles" is Stage F.
