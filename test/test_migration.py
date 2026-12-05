@@ -107,7 +107,7 @@ def demo() -> None:
         con.close()
         engine.dispose()
 
-    # v1 -> v6: only the new scraper_health / run_log columns, rows kept
+    # v1 -> v7: only the new scraper_health / run_log columns, rows kept
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "jobs.db")
         engine = create_engine(f"sqlite:///{path}")
@@ -130,6 +130,7 @@ def demo() -> None:
         assert con.execute("SELECT feed, workday_group FROM run_log").fetchall() == [("europe_tech", None)]
         assert con.execute("SELECT count(*) FROM run_host_stats").fetchone()[0] == 0  # v5 table created
         assert con.execute("SELECT last_full_attempt_at, seen_ids FROM scraper_health").fetchall() == [(None, None)]  # v6
+        assert con.execute("SELECT count(*) FROM page_watch").fetchone()[0] == 0  # v7 table created
         assert con.execute("SELECT count(*) FROM job_postings").fetchone()[0] == 1  # not rebuilt
         con.close()
         assert len(glob.glob(path + ".bak-*")) == 1

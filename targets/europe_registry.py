@@ -13,14 +13,25 @@ from pathlib import Path
 
 from scrapers.ats import ADAPTERS, AtsAdapter
 from scrapers.http import set_host_limits
+from scrapers.watch import load_watchers as _watchers
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "europe_tech.json"
 
 
+def _path(path) -> Path:
+    return Path(path or os.environ.get("EUROPE_REGISTRY_PATH") or DEFAULT_PATH)
+
+
+def load_watchers(path: str | os.PathLike | None = None) -> list[dict]:
+    """Page watchers (scrapers.watch) from the same registry; missing file = none."""
+    path = _path(path)
+    return _watchers(json.loads(path.read_text())) if path.exists() else []
+
+
 def load_scrapers(path: str | os.PathLike | None = None) -> list[AtsAdapter]:
-    path = Path(path or os.environ.get("EUROPE_REGISTRY_PATH") or DEFAULT_PATH)
+    path = _path(path)
     if not path.exists():
         logger.info("europe_tech: no registry at %s, feed has no scrapers", path)
         return []

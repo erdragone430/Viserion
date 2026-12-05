@@ -31,3 +31,4 @@ jobs:
           python -m test.test_classify
           python -m test.test_europe_feed
           python -m test.test_dashboard
+          python -m test.test_watch

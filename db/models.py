@@ -107,3 +107,18 @@ class RunHostStats(Base):
     http_5xx = Column(Integer, nullable=False, server_default=text("0"))
     retry_after_s = Column(Integer, nullable=False, server_default=text("0"))  # seconds slept on Retry-After
     cooled_down = Column(Integer, nullable=False, server_default=text("0"))
+
+
+class PageWatch(Base):
+    """europe_tech page watchers (scrapers.watch): last normalised text per watched URL."""
+    __tablename__ = "page_watch"
+
+    company = Column(Text, primary_key=True)
+    url = Column(Text, primary_key=True)
+    content_hash = Column(Text, nullable=False)
+    content = Column(Text, nullable=False)  # normalised lines, "\n"-joined (diffed against the next fetch)
+    checked_at = Column(DateTime)
+    changed_at = Column(DateTime)  # last time the hash changed (NULL = unchanged since the seed)
+    # relevant added lines not yet delivered, waiting for Telegram to confirm (same queue rules as postings)
+    pending_lines = Column(Text)  # "\n"-joined
+    send_attempts = Column(Integer, nullable=False, server_default=text("0"))

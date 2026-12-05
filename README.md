@@ -133,6 +133,12 @@ registry makes the feed a no-op.
   `covered`, `blocked` (set by hand: robots/ToS or bot protection, see docs/tier1_recheck.md)
   are skipped and logged.
 - `category` / `tier` / `clearance` go into the classified posting.
+- Page watchers (`scrapers/watch.py`, for companies without a listing API): `"ats": "watch"`
+  (status `verified`, `ids: {"urls": [...], "selector": "<optional CSS>"}`), or a `"watch"` block with the
+  same keys on any non-blocked entry (e.g. a programmes page next to a working ATS). Each page is fetched at
+  most every `watch_interval_hours` (24, robots.txt checked); the first fetch seeds, a change sends one
+  message with the added lines that carry early-career or tech keywords, other changes are only stored
+  (`page_watch` table, health rows `europe_tech:watch:<slug>`, dashboard table under Scraper health).
 - `locked: true` stops discovery from rewriting the entry (set it on anything fixed by hand).
 
 ### Discovery workflow

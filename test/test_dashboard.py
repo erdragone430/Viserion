@@ -15,7 +15,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{TMP}/test.db"
 
 from streamlit.testing.v1 import AppTest
 
-from db.models import JobPostingRow, RunHostStats, ScraperHealth
+from db.models import JobPostingRow, PageWatch, RunHostStats, ScraperHealth
 from db.session import SessionLocal, init_db
 
 NOW = datetime(2026, 12, 1, 10, 0)
@@ -42,6 +42,8 @@ def _seed() -> None:
                          requests=10, http_429=6, http_5xx=1, retry_after_s=0),
             RunHostStats(started_at=datetime.now(), feed="europe_tech", host="myworkdayjobs.com", companies="bank",
                          cooled_down=1),
+            PageWatch(company="cedar", url="https://c.test/about", content_hash="h", content="x", checked_at=NOW,
+                      changed_at=NOW, pending_lines="Internship"),
         ])
         s.commit()
 
@@ -85,7 +87,9 @@ def demo() -> None:
     assert list(health["company"]) == ["europe_tech:chips", "europe_tech:bank"], list(health["company"])
     metrics = {m.label: m.value for m in at.metric}
     assert metrics["Failing"] == "1" and metrics["Incomplete last run"] == "1" and metrics["Not seeded yet"] == "1", metrics
-    hosts = at.dataframe[2].value
+    watchers = at.dataframe[2].value
+    assert watchers[["company", "url", "queued"]].values.tolist() == [["cedar", "https://c.test/about", 1]], watchers
+    hosts = at.dataframe[3].value
     assert hosts[["host", "runs", "requests", "http_429", "cool_downs"]].values.tolist() == [["myworkdayjobs.com", 2, 10, 6, 1]], hosts
     print("ok")
 

@@ -62,7 +62,29 @@
    "careers_url": "https://www.acme-defence.example/careers",
    "ats": "avature",
    "status": "custom_needed",
-   "notes": "avature detected (no generic adapter)"
+   "notes": "avature detected (no generic adapter)",
+   "watch": {
+    "urls": [
+     "https://www.acme-defence.example/careers/students"
+    ]
+   }
+  },
+  {
+   "slug": "acme_db",
+   "name": "Acme DB",
+   "category": "database",
+   "tier": 1,
+   "careers_url": "https://acme-db.example/about/",
+   "ats": "watch",
+   "ids": {
+    "urls": [
+     "https://acme-db.example/about/"
+    ],
+    "selector": "main"
+   },
+   "status": "verified",
+   "notes": "no listings, page watcher",
+   "locked": true
   }
  ]
 }

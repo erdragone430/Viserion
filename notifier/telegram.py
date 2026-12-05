@@ -125,6 +125,17 @@ def notify_new_job(posting, feed: str = "munich") -> bool:
     return send_to_feed("\n".join(lines), feed)
 
 
+MAX_WATCH_LINES = 15
+
+
+def format_page_change(name: str, url: str, lines: list[str]) -> str:
+    """europe_tech message for a watched page (scrapers.watch): the relevant lines it gained."""
+    more = len(lines) - MAX_WATCH_LINES
+    return "\n".join([f"👀 <b>{_e(name)}</b> — careers page changed",
+                      *(f"• {_e(line[:200])}" for line in lines[:MAX_WATCH_LINES]),
+                      *([f"… and {more} more"] if more > 0 else []), _e(url)])
+
+
 def _digest_line(r, feed: str) -> str:
     if feed == "europe_tech":
         tag = "▫️ " if getattr(r, "seniority", None) == "junior" else ""

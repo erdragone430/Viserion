@@ -415,3 +415,18 @@ GitHub when the loop was created: T01 handles both.
 - Registry (gitignored, local): all three verified + locked. ats_report regenerated (verified 102 -> 105; tier 1 30/40 = 75%).
 - Dry runs (.agent/tmp/t32): saab 501 -> 353 kept (5 notify: Swedish thesis titles land in role_family "other" -> store),
   bae_systems 33 -> 31 (22 notify, all GB), quantum_systems 217 -> 106 (7 notify). Whole suite green.
+
+## 2026-12-05T18:10Z T33
+- scrapers/watch.py: robots.txt check (urllib.robotparser via scrapers.http session, 401/403 = disallow, 5xx raises),
+  normalise (bs4, drops script/style/head/svg..., optional CSS selector; no match raises), sha256 digest, added_lines
+  (set diff vs stored lines), relevant = classify seniority/role_family in the feed's "notify" sets.
+- Registry: "ats": "watch" (verified, ids {urls, selector}) or a "watch" block on any non-blocked entry (decision: keeps
+  custom_needed/ATS status meaning intact, so ats_report counts unchanged). load_watchers in targets/europe_registry.py.
+- scheduler: run_watchers after europe_tech's scrapers (only when the feed is due; --force/--company bypass the 24 h
+  interval), health rows europe_tech:watch:<slug> (ats watch, same failure/recovery alerts), seed_mode stores silently.
+  Queue = page_watch.pending_lines, cleared only after Telegram confirms; message-specific 4xx give up after 3 (reported).
+  --dry-run prints "watch\t<slug>\t<url>\t<n> lines\t<n> relevant\t<first hits>". Schema v7 (page_watch, backup as before).
+- Live (temp DB .agent/tmp/t33): 11 watchers seeded, second fetch identical for all (normalisation stable). Not found /
+  404: marshall_wace, optiver/imc students pages, nomura early-careers subpage; HRT campus 403 (not retried).
+- Tests: new test/test_watch.py (in CI), dashboard + migration tests extended. Whole suite green. Munich untouched (watchers
+  only run with europe_tech). FINAL_REPORT (T34): list the 11 watchers.

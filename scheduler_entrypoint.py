@@ -19,18 +19,19 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from config.feeds import FEEDS
 from db.migrate import MigrationError
-from db.models import JobPostingRow, RunHostStats, RunLog, ScraperHealth
+from db.models import JobPostingRow, PageWatch, RunHostStats, RunLog, ScraperHealth
 from db.session import SessionLocal, init_db
 from notifier.telegram import (
     digest_chunks,
     feed_destination,
+    format_page_change,
     message_error,
     notify_health_summary,
     notify_new_job,
     notify_scraper_health,
     send_to_feed,
 )
-from scrapers import http
+from scrapers import http, watch
 from scrapers.classify import classify
 from scrapers.companies import (
     #airbus_ds,
@@ -55,7 +56,7 @@ from scrapers.companies import (
     uncountable,
 )
 
-from targets.europe_registry import load_scrapers
+from targets.europe_registry import load_scrapers, load_watchers
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -85,6 +86,7 @@ SCRAPERS = [s for s in [
 
 # europe_tech: verified registry entries (targets/europe_tech.json); missing registry = no-op feed
 FEED_SCRAPERS = {"munich": SCRAPERS, "europe_tech": load_scrapers()}
+WATCHERS = load_watchers()  # europe_tech page watchers (scrapers.watch), run after the feed's scrapers
 assert FEED_SCRAPERS.keys() == FEEDS.keys()
 
 FAILURE_ALERT_THRESHOLD = 3
@@ -384,6 +386,105 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
         raise
 
 
+def run_watchers(session, report: RunReport, seed_mode: bool = False, force: bool = False,
+                 company: str | None = None) -> None:
+    """Fetch the europe_tech page watchers that are due (watch_interval_hours since their last success,
+    unless forced), queue the relevant added lines of changed pages, then deliver the queue.
+
+    A URL's first fetch only stores it (seed). Health rows "europe_tech:watch:<slug>" (ats "watch") follow
+    the scrapers' failure/recovery alerts; a watcher with any failed URL counts as failed and is retried
+    on the feed's next run."""
+    feed = "europe_tech"
+    interval = timedelta(hours=FEEDS[feed]["watch_interval_hours"]) - INTERVAL_SLACK
+    for w in WATCHERS:
+        if company and w["company"] != company:
+            continue
+        key = health_key(feed, f"watch:{w['company']}")
+        health = session.get(ScraperHealth, key)
+        if health is None:
+            health = ScraperHealth(company=key, consecutive_failures=0, feed=feed, ats="watch")
+            session.add(health)
+        now = datetime.now(timezone.utc)
+        if not force and health.last_success_at and now - health.last_success_at.replace(tzinfo=timezone.utc) < interval:
+            continue
+        health.last_run_at = now
+        http.take_stats()
+        errors = []
+        for url in w["urls"]:
+            try:
+                lines = watch.fetch_lines(url, w["selector"])
+            except Exception as exc:
+                errors.append(f"{url}: {type(exc).__name__}: {exc}")
+                logger.warning("watch %s: %s failed: %s", w["company"], url, exc)
+                continue
+            h, content = watch.digest(lines), "\n".join(lines)
+            state = session.get(PageWatch, (w["company"], url))
+            if state is None:
+                logger.info("watch %s: seeded %s (%d lines)", w["company"], url, len(lines))
+                session.add(PageWatch(company=w["company"], url=url, content_hash=h, content=content, checked_at=now))
+                continue
+            state.checked_at = now
+            if state.content_hash == h:
+                continue
+            hits = [line for line in watch.added_lines(state.content.split("\n"), lines) if watch.relevant(line)]
+            logger.info("watch %s: %s changed, %d relevant added lines", w["company"], url, len(hits))
+            state.content_hash, state.content, state.changed_at = h, content, now
+            if hits and not seed_mode:
+                queued = state.pending_lines.split("\n") if state.pending_lines else []
+                state.pending_lines = "\n".join(dict.fromkeys(queued + hits))
+        _collect_host_stats(report, feed, f"watch:{w['company']}")
+        if errors:
+            health.consecutive_failures = (health.consecutive_failures or 0) + 1
+            health.last_error = "; ".join(errors)[:1000]
+            report.stats[feed]["scrapers_failed"] += 1
+            if health.consecutive_failures == FAILURE_ALERT_THRESHOLD:
+                report.broken.append((key, "watch", health.last_error, health.consecutive_failures))
+        else:
+            if (health.consecutive_failures or 0) >= FAILURE_ALERT_THRESHOLD:
+                report.recovered.append(key)
+            health.consecutive_failures, health.last_error, health.last_success_at = 0, None, now
+            health.seeded_at = health.seeded_at or now
+            health.last_job_count = len(w["urls"])
+            report.stats[feed]["scrapers_ok"] += 1
+        session.commit()
+    deliver_watch_changes(session, report, company)
+
+
+def deliver_watch_changes(session, report: RunReport, company: str | None = None) -> int:
+    """Send queued page changes, one message per URL; the queue is cleared only after Telegram confirms.
+    Same rules as deliver_pending: chat-wide/transient errors stop, message-specific rejections give up
+    after MAX_SEND_ATTEMPTS (reported)."""
+    feed = "europe_tech"
+    q = session.query(PageWatch).filter(PageWatch.pending_lines.isnot(None))
+    if company:
+        q = q.filter_by(company=company)
+    names = {w["company"]: w["name"] for w in WATCHERS}
+    sent = 0
+    for r in q.order_by(PageWatch.company, PageWatch.url).all():
+        name = names.get(r.company, r.company)
+        try:
+            delivered = send_to_feed(format_page_change(name, r.url, r.pending_lines.split("\n")), feed)
+        except sqlalchemy.exc.OperationalError:
+            raise
+        except Exception as exc:
+            reason = message_error(exc)
+            if reason is None:
+                logger.exception("%s: telegram send failed, page changes stay queued", feed)
+                break
+            r.send_attempts = (r.send_attempts or 0) + 1
+            if r.send_attempts >= MAX_SEND_ATTEMPTS:
+                report.failed_notifications.append((feed, r.company, f"page change {r.url}", reason))
+                r.pending_lines, r.send_attempts = None, 0
+            session.commit()
+            continue
+        if not delivered:
+            break
+        r.pending_lines, r.send_attempts = None, 0
+        session.commit()
+        sent += 1
+    return sent
+
+
 def _collect_host_stats(report: RunReport, feed: str, company: str) -> None:
     for host, counts in http.take_stats().items():
         report.host_stats[(feed, host)].update(counts)
@@ -495,7 +596,8 @@ def main() -> None:
     feeds = [args.feed] if args.feed else list(FEEDS)
     assert feeds[0] == "munich" or args.feed, "munich must run first (see above)"
     runs = [(feed, s) for feed in feeds for s in FEED_SCRAPERS[feed] if not args.company or s.company == args.company]
-    if args.company and not runs:
+    watchers = [w for w in WATCHERS if "europe_tech" in feeds and (not args.company or w["company"] == args.company)]
+    if args.company and not runs and not watchers:
         parser.error(f"no scraper with company {args.company!r} in feed(s) {', '.join(feeds)}")
 
     if args.dry_run:
@@ -524,6 +626,15 @@ def main() -> None:
             for p, cols, notify in kept:
                 extra = f"\t{cols['seniority']}\t{cols['country']}\t{'notify' if notify else 'store'}" if cols else ""
                 print(f"{feed}\t{p.company}\t{p.external_id}\t{p.title}\t{p.location}\t{p.url}{extra}")
+        for w in watchers:
+            for url in w["urls"]:
+                try:
+                    lines = watch.fetch_lines(url, w["selector"])
+                except Exception:
+                    logger.exception("dry-run: watch %s %s failed", w["company"], url)
+                    continue
+                hits = [line for line in lines if watch.relevant(line)]
+                print(f"watch\t{w['company']}\t{url}\t{len(lines)} lines\t{len(hits)} relevant\t{' | '.join(hits[:5])}")
         return
 
     seed_mode = args.seed or os.environ.get("SEED_MODE", "false").lower() == "true"
@@ -581,6 +692,16 @@ def main() -> None:
             except Exception:
                 session.rollback()
                 logger.exception("unhandled error running %s, skipping", scraper.company)
+        if watchers and "europe_tech" in scraped:
+            try:
+                run_watchers(session, report, seed_mode=seed_mode, force=args.force or bool(args.company),
+                             company=args.company)
+            except sqlalchemy.exc.OperationalError:
+                logger.critical("DB connection lost, aborting run")
+                sys.exit(1)
+            except Exception:
+                session.rollback()
+                logger.exception("unhandled error running the page watchers, skipping")
         for feed in scraped:
             if FEEDS[feed].get("flood_digest_over") is not None:
                 try:

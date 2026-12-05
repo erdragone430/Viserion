@@ -65,5 +65,8 @@ FEEDS = {
         # consecutive logged runs is skipped for one run (scrapers marked incomplete, health alert);
         # unset = never (munich, whose scrapers don't use scrapers.http anyway)
         "host_cooldown_after_runs": 2,
+        # page watchers (registry "ats": "watch" / "watch" blocks, scrapers.watch): each is fetched at most
+        # this often, checked only when the feed itself runs. --force / --company bypass it.
+        "watch_interval_hours": 24,
     },
 }

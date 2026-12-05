@@ -46,6 +46,17 @@ def load_health() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=300)
+def load_watchers() -> pd.DataFrame:
+    """europe_tech page watchers (scrapers.watch): one row per watched URL."""
+    return pd.read_sql(
+        "SELECT company, url, checked_at, changed_at, pending_lines IS NOT NULL AS queued FROM page_watch "
+        "ORDER BY changed_at DESC, company",
+        engine,
+        parse_dates=["checked_at", "changed_at"],
+    )
+
+
+@st.cache_data(ttl=300)
 def load_host_stats() -> pd.DataFrame:
     """Per feed and HTTP host over the last 7 days (run_host_stats, filled by scrapers.http via the scheduler)."""
     return pd.read_sql(
@@ -197,6 +208,12 @@ st.dataframe(
     width="stretch",
     hide_index=True,
 )
+
+if feed == "europe_tech":
+    watchers = load_watchers()
+    if not watchers.empty:
+        st.caption("Page watchers (health rows above: ats = watch); changed_at = last change, queued = undelivered")
+        st.dataframe(watchers, width="stretch", hide_index=True, key="watchers")
 
 hosts = load_host_stats()
 hosts = hosts[hosts["feed"] == feed]

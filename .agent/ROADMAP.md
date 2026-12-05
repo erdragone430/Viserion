@@ -324,7 +324,11 @@ the quote and move on.
     Quantum Systems = Recruitee quantumsystemsgmbh (registry only, 217). classify: Swedish/Finnish intern words.
   - Same requirements as T29. BAE returned HTTP 403 to discovery: if the only way in is
     defeating bot protection, mark blocked with the reason instead (no evasion tricks).
-- [ ] T33 Page-change watcher for companies without a listing API
+- [x] T33 Page-change watcher for companies without a listing API
+  - Done 2026-12-05: scrapers/watch.py + scheduler run_watchers (after the feed's scrapers, only when europe_tech
+    runs; watch_interval_hours 24), page_watch table (schema v7), one message per changed URL with the added
+    early-career/tech lines, dashboard table. 11 watchers (registry, local): cedardb (ats watch) + "watch" blocks
+    on d_e_shaw, jane_street, millennium, balyasny, iabg, ohb, diehl_defence, rolls_royce, nomura, abn_amro.
   - New lightweight "watch" adapter: registry entries with "ats": "watch" and ids
     {"urls": [...], optional "selector" (CSS) to limit the region}. Daily at most
     (own min interval, default 24 h), polite (robots, per-host gate).
