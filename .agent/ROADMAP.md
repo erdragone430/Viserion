@@ -248,3 +248,72 @@ in tests. Free public proxy lists are out of scope: never add them.
   list it in FINAL_REPORT.md as an owner decision.
 - First discovery run (before fixes): 72 verified, 70 custom_needed, 7 failed,
   7 unverified (~50% of tier 1+2 covered).
+
+---
+
+## Stage F: tech-only notifications and more coverage (added 2026-12-05, after Stage E)
+
+Run these only after T23-T26 are done (they come later in the file, so the loop already
+does that). Same rules: Munich must not change, suite green, no network in tests,
+robots.txt respected. Owner decisions: Google and Meta are OUT (robots.txt / ToS); never
+build them. For any new site, read its robots.txt AND the terms/notice on its careers
+pages: if they explicitly prohibit automated collection, mark that company blocked with
+the quote and move on.
+
+- [ ] T27 Notify only tech roles (role-family policy)
+  - config/feeds.py europe_tech gets "role_family_policy", applied together with
+    seniority_policy (the stricter outcome wins): notify = software, data_ml, quant,
+    hardware_embedded, security, it_infra, research; store (notify_status "suppressed") =
+    product, finance_business, other. Nothing is dropped because of role family.
+  - Before changing anything, measure on the T22/T26 dry-run data (or a fresh dry run)
+    how many currently-notified postings fall in each role_family, and spot-check 40
+    random "other"/"finance_business" titles: if real tech roles land there (e.g.
+    "Technology Analyst", "Engineering Intern", "Strats", "Quant Developer"), fix
+    classify.role_family first, with table tests. Report the before/after counts.
+  - Dashboard: role_family filter. Tests for the policy combination.
+
+- [ ] T28 Recheck tier-1 companies marked custom_needed or failed, by hand
+  - Amazon/AWS, Apple, Bloomberg, CedarDB, Citadel, Citadel Securities, D. E. Shaw,
+    G-Research, Google DeepMind, Morgan Stanley, NVIDIA, Optiver, Quantum Systems,
+    Two Sigma, Qube Research & Technologies (skip Google and Meta).
+  - For each: open the careers/early-careers pages, follow the "view jobs" links and the
+    network calls the page makes (Playwright if needed) to find where the listings really
+    come from. Many showcase sites embed a supported ATS (e.g. DeepMind may be on
+    Greenhouse, NVIDIA on Workday): if so, update the registry entry (ats, ids, status
+    verified, locked true) with no new code.
+  - Write the outcome per company to docs/tier1_recheck.md: resolved (ATS + ids),
+    needs a dedicated adapter (what API was found), watcher only (no listing API, few
+    seasonal programs), or blocked (robots/ToS quote). Update docs/ats_report.md counts.
+
+- [ ] T29 Dedicated adapters: Amazon, Apple
+  - Skip any already resolved by T28. Use the site's own JSON endpoint found in T28
+    (e.g. the search API the careers page calls), Europe filtering server-side where the
+    API allows (country/location params), early-career terms where it supports search,
+    request budget per run like Workday, fixtures + tests, registry verified + locked.
+- [ ] T30 Dedicated adapters: NVIDIA (if T28 didn't resolve it), Bloomberg
+  - Same requirements as T29.
+- [ ] T31 Dedicated adapters: Rheinmetall, KNDS Deutschland
+  - Same requirements as T29. KNDS Deutschland must cover the German entities (today only
+    the KNDS UK Teamtailor board is covered); keep the UK board as its own entry.
+- [ ] T32 Dedicated adapters: BAE Systems, Saab, Quantum Systems
+  - Same requirements as T29. BAE returned HTTP 403 to discovery: if the only way in is
+    defeating bot protection, mark blocked with the reason instead (no evasion tricks).
+- [ ] T33 Page-change watcher for companies without a listing API
+  - New lightweight "watch" adapter: registry entries with "ats": "watch" and ids
+    {"urls": [...], optional "selector" (CSS) to limit the region}. Daily at most
+    (own min interval, default 24 h), polite (robots, per-host gate).
+  - Normalise the page (or the selector's region) to text, hash it, keep state in a small
+    table (migration with backup, like the others). First fetch seeds silently. On change,
+    send ONE message to the europe_tech chat: company, URL, and the added lines that
+    contain early-career or tech keywords (classify's vocabularies); if none of the added
+    lines match, store the change without notifying (noise from dates, cookie banners).
+  - Add registry entries (watch) for the quant firms and other T28 "watcher only"
+    companies (student/graduate programme pages), and for tier-3 custom_needed companies
+    where a programmes page exists. Show watchers in the dashboard health view.
+  - Tests: normalisation stability, seed, change with/without relevant lines, selector.
+
+- [ ] T34 Final verification (Stage F)
+  - As T26: whole suite, live dry runs of both feeds, Munich identity check on main vs
+    branch. Update docs/FINAL_REPORT.md: new coverage table (tier 1/2/3 and a defence
+    row), notify counts before/after T27, list of watchers, blocked companies with
+    reasons. Then write .agent/DONE again.
