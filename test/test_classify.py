@@ -119,6 +119,12 @@ CASES = [
     ("Staż - Programista Python", None, "intern", "software"),
     ("Praktykant / Praktykantka IT Support", None, "intern", "it_infra"),
     ("Starszy Programista Java", None, "experienced", "software"),
+    # T32 (Saab): Swedish / Finnish early-career words
+    ("Examensarbete 30hp inom analys av produktionsdata", None, "intern", "other"),
+    ("Summer job 2027 for university/college and high school students", None, "intern", "other"),
+    ("LIA-praktik Arboga", None, "intern", "other"),
+    ("Juniora mjukvaruutvecklare inom inbyggda system", None, "junior", "engineering"),
+    ("Harjoittelija, ohjelmistokehitys", None, "intern", "other"),
 ]
 
 # geo.locate: one raw location -> (ISO-2, city); the Europe filter every non-prefiltered adapter relies on

@@ -26,13 +26,15 @@ _INTERN = _rx(r"intern(?:ship)?s?", r"praktik(?:um|ant\w*)", r"pflichtpraktikum"
               r"(?:master'?s? |bachelor'?s? )?thesis", r"(?<!early )(?<!late )(?<!growth )(?<!early-)(?<!late-)stage",
               r"stagiaire?", r"stagista", r"tirocin(?:io|ante)", r"pr[aá]cticas", r"becari[oa]", r"stagiair\w*",
               r"afstudeer\w*", r"sta[żz](?:ysta\w*)?", r"praktykant\w*", r"praktyki", r"summer (?:analyst|associate|intern)",
-              r"off[- ]?cycle", r"spring (?:week|insight)", r"insight (?:week|programme|program)")
+              r"off[- ]?cycle", r"spring (?:week|insight)", r"insight (?:week|programme|program)",
+              r"examensarbete\w*", r"exjobb\w*", r"praktik(?:plats)?", r"sommarjobb\w*", r"summer jobs?",
+              r"harjoittelija\w*", r"kes[aä]ty[oö]\w*", r"diplomity[oö]\w*", r"opinn[aä]ytety[oö]\w*")
 _PLACEMENT = _rx(r"(?:industrial |sandwich |year[- ]long )?placements?(?: year)?", r"year in industry")
 _GRADUATE = _rx(r"graduates?(?! degree)", r"grad", r"new grads?", r"new analysts?", r"trainee\w*", r"early careers?", r"absolvent\w*",
                 r"berufseinsteiger\w*", r"einstiegsprogramm", r"jeunes? dipl[oô]m[ée]e?s?", r"neolaureat[oi]",
                 r"reci[eé]n (?:graduad|titulad)[oa]s?", r"v\.?i\.?e\.?", r"apprentice(?:ship)?s?", r"ausbildung\w*",
                 r"auszubildende\w*", r"azubi", r"alternan(?:ce|t|te)", r"apprendista", r"apprentissage")
-_JUNIOR = _rx(r"junior", r"j[uú]nior", r"jr\.?", r"entry[- ]level", r"young professional", r"d[ée]butant\w*",
+_JUNIOR = _rx(r"juniora?", r"j[uú]nior", r"jr\.?", r"entry[- ]level", r"young professional", r"d[ée]butant\w*",
               r"associate product manager", r"(?:engineer|developer|analyst) (?:i|1)")
 _EXPERIENCED = _rx(r"senior", r"s[eé]nior", r"sr\.?", r"lead", r"principal", r"staff", r"manager", r"director\w*",
                    r"head of", r"vp", r"vice president", r"associate director", r"leiter\w*", r"teamleiter\w*",

@@ -1294,8 +1294,105 @@ class SgCareers(AtsAdapter):
         return list(out.values())
 
 
+class SaabCareers(AtsAdapter):
+    """ids: none (saab.com/career/job-opportunities).
+
+    Saab's Episerver careers page renders every open job server-side in one page (no API, no paging;
+    robots.txt "Allow: /", site terms have no automated-access clause). Each row: type (job family),
+    location (city only, or "Multiple Locations"), /career/job-opportunities/<slug>, title, end date.
+    The <select name="country"> lists "Sweden (436)" etc.; ?country=<name> filters server-side, so it
+    fetches the page once for the options, then once per European country to know each job's country
+    (verified 2026-12-05: 620 jobs, 14 countries, 7 in Europe -> 8 requests, ~500 postings).
+    """
+    ats = "saab"
+    URL = "https://www.saab.com/career/job-opportunities"
+    OPTION = re.compile(r'<option value="([^"]+)"\s*>[^<]*\((\d+)\)')
+    ROW = re.compile(r'<div class="item">\s*<div class="left-side">\s*<div class="type">(.*?)</div>\s*'
+                     r'<div class="location">(.*?)</div>.*?<a href="(/career/job-opportunities/[^"]+)">([^<]*)<', re.S)
+
+    def _page(self, **params) -> str:
+        resp = session().get(self.URL, params=params or None)
+        resp.raise_for_status()
+        return resp.text
+
+    def fetch_raw(self) -> Any:
+        select = self._page().split('<select name="country"', 1)[-1].split("</select>", 1)[0]
+        rows = []
+        for value, count in self.OPTION.findall(select):
+            country = html.unescape(value)
+            if not europe_country(country):
+                continue
+            try:
+                found = [(*r, country) for r in self.ROW.findall(self._page(country=country))]
+            except Exception as exc:
+                self._partial(exc, len(rows))
+                continue
+            if len(found) < int(count):
+                self.incomplete = True
+                logger.warning("saab/%s: %s lists %s jobs, parsed %d", self.company, country, count, len(found))
+            rows.extend(found)
+        return rows
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        return [self._posting(
+            external_id=path.rsplit("/", 1)[-1], title=_text(title),
+            locations=[f"{_text(city)}, {country}"], url=f"https://www.saab.com{path}",
+            department=_text(family) or None,
+        ) for family, city, path, title, country in raw]
+
+
+class BaeJobsearch(AtsAdapter):
+    """ids: levels (optional, default LEVELS: the early-career "level of experience" facet values).
+
+    BAE Systems' www/careers sites sit behind Incapsula (HTTP 403 + challenge script: not touched).
+    jobsearch.baesystems.com (UK + international listings, WordPress + FacetWP; robots only blocks
+    /wp-admin/; the www site terms have a generic copyright clause, no robots/scraping wording) is open.
+    Its /wp-json/wp/v2 job endpoint needs a login, but the search page renders the filtered results
+    server-side from FacetWP URL params. Verified 2026-12-05:
+    GET /search-and-apply?_level_of_experience_checkboxes=<csv, OR within the facet>&_paged=N -> 9 job cards
+    (a.job-card__link href /job/<slug>, .job-card__location "Glasgow, UK", h3 title, snippet) and
+    FWP_JSON.preload_data.settings.pager {total_rows, total_pages}. 395 jobs, 33 early-career (4 pages).
+    The country facet ANDs its values (UK+Poland -> 0), so Europe scoping stays with the classifier.
+    """
+    ats = "bae"
+    URL = "https://jobsearch.baesystems.com/search-and-apply"
+    LEVELS = ("graduates", "undergraduates", "undergraduate-placements", "industrial-placements", "summer-internships",
+              "work-experience", "trainee", "insight-experiences", "graduate-insight-experiences",
+              "apprentice-insight-experiences", "degree-apprenticeship", "higher-apprenticeship",
+              "advanced-apprenticeship", "intermediate-apprenticeship", "t-level-placements")
+    CARD = re.compile(r'<a class="job-card__link" href="(https://jobsearch\.baesystems\.com/job/([^"/]+))/?">.*?'
+                      r'job-card__location">(.*?)</div>\s*<h3>(.*?)</h3>.*?job-card__text">(.*?)</div>', re.S)
+
+    def fetch_raw(self) -> Any:
+        levels = ",".join(self.ids.get("levels") or self.LEVELS)
+        jobs: dict[str, tuple] = {}
+        page, total, pages = 1, None, 1
+        while page <= pages and not self._cap(page - 1):
+            try:
+                resp = session().get(self.URL, params={"_level_of_experience_checkboxes": levels, "_paged": page})
+                resp.raise_for_status()
+                pager = json.loads(re.search(r"FWP_JSON = (\{.*?\});", resp.text, re.S).group(1))
+                pager = pager["preload_data"]["settings"]["pager"]
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                return list(jobs.values())
+            total, pages = int(pager.get("total_rows") or 0), int(pager.get("total_pages") or 0)
+            for card in self.CARD.findall(resp.text):
+                jobs.setdefault(card[1], card)
+            page += 1
+        if total is not None and len(jobs) < total:
+            self.incomplete = True  # FacetWP sorts by date; ties may shuffle between pages
+            logger.warning("bae/%s: %d of %d jobs after paging, listing incomplete", self.company, len(jobs), total)
+        return list(jobs.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        return [self._posting(external_id=slug, title=_text(title), locations=[_text(loc)], url=url,
+                              description=_text(snippet) or None)
+                for url, slug, loc, title, snippet in raw]
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
     Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop, Beesite, SgCareers,
-    AmazonJobs, RheinmetallJobs,
+    AmazonJobs, RheinmetallJobs, SaabCareers, BaeJobsearch,
 )}

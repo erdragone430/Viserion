@@ -398,3 +398,20 @@ GitHub when the loop was created: T01 handles both.
 - Dry runs (.agent/tmp/t31, --dry-run --force --company): knds_deutschland 284 -> 260 kept (17 notify), knds_uk 14 (0 notify,
   all seniority unknown), rheinmetall 203 -> 200 kept (88 notify; DE 181, CH 8, AT 6, ES 3, NL 2). Whole suite green.
 - Classifier oddity seen (not fixed, not T31): "Schülerpraktikant ..." -> seniority graduate.
+
+## 2026-12-05T16:55Z T32
+- ats.SaabCareers ("saab"): saab.com/career/job-opportunities lists all 620 jobs in one server-rendered page (city only);
+  <select name="country"> options + ?country=<name> filter server-side -> 1 + 7 European country requests, "City, Country"
+  locations, incomplete if a country page has fewer rows than its option count. Live 501. robots Allow: /; legal notice
+  only bans commercial reuse (no robots/scraping clause) -> proceeded; FLAG for owner in T34.
+- ats.BaeJobsearch ("bae"): www/careers.baesystems.com are Incapsula (403 + challenge) -> not touched. jobsearch.baesystems.com
+  (WordPress + FacetWP, robots only /wp-admin/, wp-json job endpoint needs login) renders filtered results server-side:
+  ?_level_of_experience_checkboxes=<15 early-career levels csv>&_paged=N, pager in FWP_JSON. Live 33/33 (4 pages). Country
+  facet ANDs its values, so no server-side Europe filter. www terms (read in a browser): generic copyright clause only; FLAG in T34.
+- Quantum Systems: not blocked after all. /career-at-quantum-systems/ "OPEN POSITIONS" -> career.quantum-systems.com = Recruitee
+  subdomain quantumsystemsgmbh (217). Registry only. docs/tier1_recheck.md row updated.
+- classify: Swedish/Finnish intern words (examensarbete, exjobb, praktik, sommarjobb, summer job(s), harjoittelija, kesätyö,
+  diplomityö, opinnäytetyö) + "juniora". classify is Europe-only (Munich doesn't import it). Table tests added.
+- Registry (gitignored, local): all three verified + locked. ats_report regenerated (verified 102 -> 105; tier 1 30/40 = 75%).
+- Dry runs (.agent/tmp/t32): saab 501 -> 353 kept (5 notify: Swedish thesis titles land in role_family "other" -> store),
+  bae_systems 33 -> 31 (22 notify, all GB), quantum_systems 217 -> 106 (7 notify). Whole suite green.

@@ -403,10 +403,42 @@ def demo() -> None:
                 load("sgcareers/token.json"), load("sgcareers/page1.json"), Resp(error=RuntimeError("503")), page_size=3)
     assert len(ps) == 2
 
+    # Saab: one server-rendered page; ?country=<name> per European option to learn each job's country
+    a = ats.SaabCareers("saab")
+    ps, calls = run(a, html_page("saab/all.html"), html_page("saab/germany.html"), html_page("saab/sweden.html"))
+    assert [c[2] for c in calls] == [None, {"country": "Germany"}, {"country": "Sweden"}], calls  # Australia skipped
+    assert [p.external_id for p in ps] == ["werkstudent-software-mwd", "thesis-work-radar-signal-processing",
+                                           "summer-jobs-2027"] and not a.incomplete
+    assert ps[0].locations == ["Nürnberg, Germany"] and ps[2].locations == ["Multiple Locations, Sweden"]
+    assert ps[1].title == "Thesis Work & Radar Signal Processing" and ps[2].department == "Student"
+    assert ps[1].url == "https://www.saab.com/career/job-opportunities/thesis-work-radar-signal-processing"
+    assert [classify(p)["country"] for p in ps] == ["DE", "SE", "SE"]
+    # a country page with fewer rows than its option count -> incomplete
+    a = ats.SaabCareers("saab")
+    ps, _ = run(a, html_page("saab/all.html"), html_page("saab/germany.html"), html_page("saab/germany.html"))
+    assert len(ps) == 2 and a.incomplete
+
+    # BAE Systems jobsearch: FacetWP search page, early-career levels, paged by _paged until pager.total_pages
+    a = ats.BaeJobsearch("bae_systems")
+    ps, calls = run(a, html_page("bae/page1.html"), html_page("bae/page2.html"))
+    assert [c[2]["_paged"] for c in calls] == [1, 2] and not a.incomplete
+    assert calls[0][2]["_level_of_experience_checkboxes"].split(",")[:2] == ["graduates", "undergraduates"]
+    assert [p.external_id for p in ps] == ["graduate-software-engineer-v06518-11629",
+                                           "summer-intern-naval-architect-v06732-12071", "graduate-engineer-v00001-00001"]
+    assert ps[1].title == "Summer Intern & Naval Architect" and ps[1].locations == ["Barrow-in-Furness, UK"]
+    assert ps[0].url == "https://jobsearch.baesystems.com/job/graduate-software-engineer-v06518-11629"
+    assert ps[0].description.startswith("Description Job title")
+    assert [classify(p)["country"] for p in ps] == ["GB", "GB", None]
+    assert [classify(p)["seniority"] for p in ps] == ["graduate", "intern", "graduate"]
+    # second page fails: keeps page 1, incomplete
+    a = ats.BaeJobsearch("bae_systems")
+    ps, _ = run(a, html_page("bae/page1.html"), Resp(error=RuntimeError("503")))
+    assert len(ps) == 2 and a.incomplete
+
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
                                  "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
                                  "talentbrew", "goldman", "bofa", "successfactors", "jobshop", "beesite",
-                                 "sgcareers", "amazon", "rheinmetall"}
+                                 "sgcareers", "amazon", "rheinmetall", "saab", "bae"}
     print("ok")
 
 

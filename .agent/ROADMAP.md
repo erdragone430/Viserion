@@ -317,7 +317,11 @@ the quote and move on.
     SuccessFactors total regex + slug-city fallback); KNDS UK split into its own knds_uk entry (teamtailor).
   - Same requirements as T29. KNDS Deutschland must cover the German entities (today only
     the KNDS UK Teamtailor board is covered); keep the UK board as its own entry.
-- [ ] T32 Dedicated adapters: BAE Systems, Saab, Quantum Systems
+- [x] T32 Dedicated adapters: BAE Systems, Saab, Quantum Systems
+  - Done 2026-12-05: ats.SaabCareers ("saab"): saab.com/career/job-opportunities renders all jobs server-side;
+    ?country= per European option (8 requests, 501 postings). ats.BaeJobsearch ("bae"): jobsearch.baesystems.com
+    (FacetWP, outside the Incapsula-protected www site), 15 early-career level facets, 33 jobs / 4 pages.
+    Quantum Systems = Recruitee quantumsystemsgmbh (registry only, 217). classify: Swedish/Finnish intern words.
   - Same requirements as T29. BAE returned HTTP 403 to discovery: if the only way in is
     defeating bot protection, mark blocked with the reason instead (no evasion tricks).
 - [ ] T33 Page-change watcher for companies without a listing API

@@ -1,11 +1,11 @@
-# ATS discovery report — 2026-12-05T15:13:40Z
+# ATS discovery report — 2026-12-05T16:36:47Z
 
 157 companies (+1 covered by another entry).
 
 | status | count |
 |---|---|
-| verified | 102 |
-| custom_needed | 45 |
+| verified | 105 |
+| custom_needed | 42 |
 | blocked | 6 |
 | failed | 4 |
 
@@ -19,14 +19,16 @@
 | successfactors | 4 |
 | lever | 3 |
 | icims | 2 |
+| recruitee | 2 |
 | oracle | 2 |
 | jobshop | 1 |
 | teamtailor | 1 |
 | rheinmetall | 1 |
+| bae | 1 |
+| saab | 1 |
 | amazon | 1 |
 | talentbrew | 1 |
 | ibm | 1 |
-| recruitee | 1 |
 | goldman | 1 |
 | bofa | 1 |
 | beesite | 1 |
@@ -34,14 +36,14 @@
 
 | tier | verified | unverified | custom_needed | failed | other |
 |---|---|---|---|---|---|
-| 1 | 29 | 0 | 4 | 1 | 6 |
-| 2 | 45 | 0 | 18 | 1 | 0 |
-| 3 | 28 | 0 | 23 | 2 | 0 |
+| 1 | 30 | 0 | 3 | 1 | 6 |
+| 2 | 46 | 0 | 17 | 1 | 0 |
+| 3 | 29 | 0 | 22 | 2 | 0 |
 
-- Tier 1: 29/40 verified with a built adapter (72%)
-- Tier 2: 45/64 verified with a built adapter (70%)
-- Tier 3: 28/53 verified with a built adapter (52%)
-- **Tier 1+2: 74/104 (71%)**
+- Tier 1: 30/40 verified with a built adapter (75%)
+- Tier 2: 46/64 verified with a built adapter (71%)
+- Tier 3: 29/53 verified with a built adapter (54%)
+- **Tier 1+2: 76/104 (73%)**
 
 ## Check: verified but tiny board (< 5 jobs) — may be a subsidiary / regional board, not the main one
 
@@ -58,8 +60,6 @@
 | 1 | CedarDB | database | custom |  | T28: no job listings: 'Join the Team' is a mailto (contact@cedardb.com); watcher only (T33), https://cedardb.com/about/ |
 | 1 | D. E. Shaw | quant_trading | custom |  | T28: own Next.js site: deshaw.com/careers embeds every posting in __NEXT_DATA__ (regularJobs + internships, office per job; London 5 of 93); one request, dedicated adapter or watcher |
 | 1 | Meta | software | custom | yes | no known ATS signature on the careers pages; HTTP 400 https://www.metacareers.com/jobs; recruitee:meta belongs to 'Addis Ababa University', not this company |
-| 1 | Quantum Systems | defense | custom |  | T28: quantum-systems.com/careers HTTP 403 (plain) / 522 (browser): Cloudflare; no ATS found by guesses (ashby 'quantum' is another company). T32 decides; blocked if bot protection is the only way in |
-| 2 | BAE Systems | defense | custom |  | no known ATS signature on the careers pages; HTTP 403 https://www.baesystems.com/en/careers |
 | 2 | Confluent | database | custom |  | no known ATS signature on the careers pages |
 | 2 | DuckDB Labs | database | custom |  | no known ATS signature on the careers pages |
 | 2 | Exasol | database | custom |  | no known ATS signature on the careers pages |
@@ -96,7 +96,6 @@
 | 3 | QuestDB | database | custom |  | no known ATS signature on the careers pages |
 | 3 | Rabobank | bank | custom |  | no known ATS signature on the careers pages; HTTP 403 https://rabobank.jobs/ |
 | 3 | Rolls-Royce | defense | custom |  | no known ATS signature on the careers pages |
-| 3 | Saab | defense | custom |  | no known ATS signature on the careers pages; HTTP 404 https://www.saab.com/careers; registry URL failed, used https://www.saab.com/career |
 | 3 | Siemens | software | custom | yes | no known ATS signature on the careers pages |
 | 3 | Tekever | defense | custom |  | no known ATS signature on the careers pages; HTTP 404 https://www.tekever.com/careers/; registry URL failed, used https://www.tekever.com/ |
 | 3 | Tinybird | database | custom |  | no known ATS signature on the careers pages; unconfirmed slug guesses (not used): lever:tinybird (1 jobs) |
@@ -123,7 +122,6 @@
 | 1 | CedarDB | custom_needed | custom |  | — |
 | 1 | D. E. Shaw | custom_needed | custom |  | — |
 | 1 | Meta | custom_needed | custom |  | — |
-| 1 | Quantum Systems | custom_needed | custom |  | — |
 | 1 | Google | failed | — |  | — |
 | 1 | Amazon / AWS | verified | amazon | countries=['GBR', 'DEU', 'FRA', 'ESP', 'ITA', 'NLD', 'POL', 'IRL', 'LUX', 'BEL', 'SWE', 'AUT', 'CHE', 'CZE', 'DNK', 'FIN', 'NOR', 'PRT', 'ROU', 'HUN', 'GRC', 'BGR', 'SVK', 'SVN', 'HRV', 'EST', 'LVA', 'LTU'] | — |
 | 1 | Anduril | verified | greenhouse | board_token=andurilindustries | 2602 |
@@ -148,13 +146,13 @@
 | 1 | OpenAI | verified | ashby | org=openai | 885 |
 | 1 | Optiver | verified | greenhouse | board_token=optiverus | 147 |
 | 1 | Palantir | verified | lever | site=palantir | 100+ |
+| 1 | Quantum Systems | verified | recruitee | subdomain=quantumsystemsgmbh | 217 |
 | 1 | Qube Research & Technologies | verified | greenhouse | board_token=quberesearchandtechnologies | 208 |
 | 1 | Snowflake | verified | ashby | org=snowflake | 396 |
 | 1 | Stripe | verified | greenhouse | board_token=stripe | 756 |
 | 1 | Susquehanna (SIG) | verified | icims | host=careers.sig.com | 269 |
 | 1 | Tower Research Capital | verified | greenhouse | board_token=towerresearchcapital | 91 |
 | 1 | XTX Markets | verified | greenhouse | board_token=xtxmarketstechnologies | 7 |
-| 2 | BAE Systems | custom_needed | custom |  | — |
 | 2 | Confluent | custom_needed | custom |  | — |
 | 2 | DuckDB Labs | custom_needed | custom |  | — |
 | 2 | Exasol | custom_needed | custom |  | — |
@@ -177,6 +175,7 @@
 | 2 | Adyen | verified | greenhouse | board_token=adyen | 248 |
 | 2 | Airbus Defence and Space | verified | workday | host=ag.wd3.myworkdayjobs.com, tenant=ag, site=Airbus, search_texts=[''], facets=18 countries | 2000 |
 | 2 | Arm | verified | talentbrew | host=careers.arm.com, org_id=33099, countries={'United Kingdom': 2635167, 'France': 3017382, 'Hungary': 719819, 'Sweden': 2661886, 'Ireland': 2963597, 'Germany': 2921044, 'Norway': 3144096} | 161 |
+| 2 | BAE Systems | verified | bae |  | 33 |
 | 2 | Bank of America | verified | bofa |  | 2085 |
 | 2 | Barclays | verified | workday | host=barclays.wd3.myworkdayjobs.com, tenant=barclays, site=External_Career_Site_Barclays, search_texts=[''], region_prefiltered=False, facets=3 countries | 464 |
 | 2 | Black Forest Labs | verified | ashby | org=black-forest-labs | 21 |
@@ -237,7 +236,6 @@
 | 3 | QuestDB | custom_needed | custom |  | — |
 | 3 | Rabobank | custom_needed | custom |  | — |
 | 3 | Rolls-Royce | custom_needed | custom |  | — |
-| 3 | Saab | custom_needed | custom |  | — |
 | 3 | Siemens | custom_needed | custom |  | — |
 | 3 | Tekever | custom_needed | custom |  | — |
 | 3 | Tinybird | custom_needed | custom |  | — |
@@ -264,6 +262,7 @@
 | 3 | Polars | verified | recruitee | subdomain=polars | 1 |
 | 3 | QinetiQ | verified | successfactors | host=careers.qinetiq.com | 180 |
 | 3 | Rheinmetall | verified | rheinmetall |  | 203 |
+| 3 | Saab | verified | saab |  | 501 |
 | 3 | Schonfeld | verified | greenhouse | board_token=schonfeld | 64 |
 | 3 | Société Générale | verified | sgcareers | host=careers.societegenerale.com | 1056 |
 | 3 | State Street | verified | workday | host=statestreet.wd1.myworkdayjobs.com, tenant=statestreet, site=Global | 933 |
