@@ -48,5 +48,11 @@ FEEDS = {
         # already-stored active postings; at least this often per company they page everything,
         # which is the only kind of run that counts toward deactivate_after_missed_runs
         "full_pass_hours": 24,
+        # Workday rate-limits per client IP across all tenants: each run fetches only one of this many
+        # groups of Workday tenants (stable hash of the slug), in rotation (run_log.workday_group), so
+        # every tenant is still visited at least once every N runs. --company bypasses the rotation.
+        "workday_groups": 3,
+        # True: tier-1 Workday tenants (registry "tier") are fetched every run, outside the rotation
+        "workday_tier1_every_run": False,
     },
 }

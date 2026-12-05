@@ -107,7 +107,7 @@ def demo() -> None:
         con.close()
         engine.dispose()
 
-    # v1 -> v3: only the new scraper_health columns, rows kept
+    # v1 -> v4: only the new scraper_health / run_log columns, rows kept
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "jobs.db")
         engine = create_engine(f"sqlite:///{path}")
@@ -117,7 +117,9 @@ def demo() -> None:
         con = sqlite3.connect(path)
         con.executescript(OLD_SCHEMA.split("INSERT")[0]
                           + "INSERT INTO job_postings (company, external_id, title) VALUES ('acme', '1', 'x');"
-                          " INSERT INTO scraper_health (company, consecutive_failures) VALUES ('acme', 2);")
+                          " INSERT INTO scraper_health (company, consecutive_failures) VALUES ('acme', 2);"
+                          " CREATE TABLE run_log (id INTEGER PRIMARY KEY, feed TEXT NOT NULL, started_at DATETIME);"
+                          " INSERT INTO run_log (feed, started_at) VALUES ('europe_tech', '2026-12-01 10:00:00');")
         con.close()
         engine = create_engine(f"sqlite:///{path}")
         m.migrate(engine)
@@ -125,6 +127,7 @@ def demo() -> None:
         assert con.execute("PRAGMA user_version").fetchone()[0] == m.SCHEMA_VERSION
         assert con.execute("SELECT company, consecutive_failures, last_incomplete, last_full_pass_at"
                            " FROM scraper_health").fetchall() == [("acme", 2, None, None)]
+        assert con.execute("SELECT feed, workday_group FROM run_log").fetchall() == [("europe_tech", None)]
         assert con.execute("SELECT count(*) FROM job_postings").fetchone()[0] == 1  # not rebuilt
         con.close()
         assert len(glob.glob(path + ".bak-*")) == 1

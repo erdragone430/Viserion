@@ -195,7 +195,7 @@ in tests. Free public proxy lists are out of scope: never add them.
   - done: Workday/Oracle/IBM `incremental`; scheduler passes stored active ids unless a full pass is due
     (FEEDS europe_tech full_pass_hours=24, scraper_health.last_full_pass_at, schema v3); early-stopped runs
     skip deactivation + last_job_count; tests in test_ats_adapters + test_europe_feed.incremental
-- [ ] T24 Spread Workday tenants across runs
+- [x] T24 Spread Workday tenants across runs
   - europe_tech Workday tenants are split into N groups (config, default 3) by a stable
     hash of the company slug; each europe_tech run fetches one group in rotation (state
     from run_log), so every tenant is still visited at least once every N runs. Tier 1
@@ -203,6 +203,9 @@ in tests. Free public proxy lists are out of scope: never add them.
   - Health/deactivation must not treat a skipped tenant as a failed or empty run.
   - --company still runs that tenant immediately; --dry-run shows which group is due.
   - Tests for the rotation, the tier-1 override and the health interaction.
+  - done: FEEDS europe_tech workday_groups=3 / workday_tier1_every_run=False; crc32(slug) % N; due group =
+    last logged run_log.workday_group + 1 (schema v4 column); skipped tenants not run at all; --company bypasses;
+    --dry-run logs + fetches only the due group; test_europe_feed.rotation + test_migration v4
 - [ ] T25 Rate-limit telemetry and per-host cool-down
   - scrapers/http.py counts per host per run: requests, 429s, 5xx, total Retry-After
     seconds waited. Store them per run (run_log column or a small run_host_stats table,

@@ -281,3 +281,15 @@ GitHub when the loop was created: T01 handles both.
 - Ceiling: known_ids = only STORED postings, so pages containing dropped (senior/non-Europe) rows never match;
   savings mainly on early-career searches/prefiltered tenants. T26 measures it.
 - Munich: no full_pass_hours -> code path off (tested). Whole suite green (.venv/bin/python).
+
+## 2026-12-05T13:10Z T24
+- config/feeds.py europe_tech: workday_groups=3, workday_tier1_every_run=False (registry has no tier-1 Workday tenant today).
+  Group = zlib.crc32(slug) % 3 (current 9 tenants split 3/3/3). Due group = last europe_tech run_log row with a
+  workday_group, +1 mod N (0 if none). State is a new run_log.workday_group column (schema v4, _v4 migration, backup as before),
+  because counting run_log rows would stall once the 30-day prune removes one row per run.
+- scheduler main(): non-company runs drop Workday tenants not in the due group before running; skipped tenants are never
+  passed to run_scraper, so their health/postings are untouched. --company bypasses and isn't logged (rotation unchanged).
+  --dry-run reads run_log read-only (falls back to group 0 on DB error), logs "Workday group g/N due: ...", fetches only that group.
+- With min_interval 3h each tenant is visited every ~9h, under full_pass_hours=24.
+- Tests: test_europe_feed.rotation (rotation/wrap, health untouched, --company, tier-1 flag, no key, dry run), test_migration v4.
+  Whole suite green (.venv/bin/python). T26: README/FINAL_REPORT still say schema v3 -> mention v4; full europe dry run now = 1 group.

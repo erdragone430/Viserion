@@ -1,6 +1,7 @@
 from dotenv import load_dotenv
 
 load_dotenv()  # must run before db.session reads DATABASE_URL at import time
+import zlib
 
 import argparse
 import logging
@@ -374,6 +375,31 @@ def due_feeds(session, feeds: list[str], now: datetime) -> list[str]:
     return due
 
 
+def workday_group(company: str, groups: int) -> int:
+    """Stable across runs and processes (unlike hash())."""
+    return zlib.crc32(company.encode()) % groups
+
+
+def due_workday_group(session, feed: str) -> int:
+    """The rotation group after the one the feed's last logged run fetched (0 if none logged yet)."""
+    last = session.query(RunLog.workday_group).filter(
+        RunLog.feed == feed, RunLog.workday_group.isnot(None)).order_by(RunLog.started_at.desc()).first()
+    return 0 if last is None else (last[0] + 1) % FEEDS[feed]["workday_groups"]
+
+
+def in_rotation(feed: str, scraper, group: int) -> bool:
+    """False for a Workday tenant whose group isn't due this run; every other scraper always runs.
+
+    A skipped tenant isn't run at all, so its health row and postings are untouched (no failure,
+    no empty run, no missed_runs)."""
+    cfg = FEEDS[feed]
+    if not cfg.get("workday_groups") or getattr(scraper, "ats", None) != "workday":
+        return True
+    if cfg.get("workday_tier1_every_run") and (getattr(scraper, "entry", None) or {}).get("tier") == 1:
+        return True
+    return workday_group(scraper.company, cfg["workday_groups"]) == group
+
+
 def write_run_log(session, feeds: list[str], started: datetime, report: RunReport) -> None:
     now = datetime.now(timezone.utc)
     for feed in feeds:
@@ -402,6 +428,20 @@ def main() -> None:
         parser.error(f"no scraper with company {args.company!r} in feed(s) {', '.join(feeds)}")
 
     if args.dry_run:
+        if not args.company:
+            for feed in feeds:
+                if not FEEDS[feed].get("workday_groups"):
+                    continue
+                session = SessionLocal()
+                try:  # read-only; a missing or not yet migrated DB just means "first run"
+                    group = due_workday_group(session, feed)
+                except sqlalchemy.exc.SQLAlchemyError:
+                    group = 0
+                finally:
+                    session.close()
+                runs = [(f, s) for f, s in runs if f != feed or in_rotation(feed, s, group)]
+                logger.info("dry-run: %s Workday group %d/%d due: %s", feed, group, FEEDS[feed]["workday_groups"],
+                            ", ".join(s.company for f, s in runs if f == feed and getattr(s, "ats", None) == "workday"))
         for feed, scraper in runs:
             try:
                 postings = scraper.run()
@@ -446,6 +486,12 @@ def main() -> None:
         # --company is a debugging run: neither gated nor logged (it must not delay the next full run)
         scraped = feeds if args.force or args.company else due_feeds(session, feeds, started)
         runs = [(feed, s) for feed, s in runs if feed in scraped]
+        if not args.company:  # --company runs its tenant now, whatever group is due
+            for feed in scraped:
+                if FEEDS[feed].get("workday_groups"):
+                    group = report.stats[feed]["workday_group"] = due_workday_group(session, feed)
+                    runs = [(f, s) for f, s in runs if f != feed or in_rotation(feed, s, group)]
+                    logger.info("%s: Workday rotation group %d of %d", feed, group, FEEDS[feed]["workday_groups"])
         # retry last run's undelivered notifications before scraping adds new ones
         for feed in feeds:
             try:

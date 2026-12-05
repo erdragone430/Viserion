@@ -84,3 +84,4 @@ class RunLog(Base):
     kept = Column(Integer, nullable=False, server_default=text("0"))  # after the feed's notify policy
     new = Column(Integer, nullable=False, server_default=text("0"))  # rows inserted this run (any notify_status)
     sent = Column(Integer, nullable=False, server_default=text("0"))  # jobs Telegram confirmed this run
+    workday_group = Column(Integer)  # Workday rotation group fetched this run (feeds with workday_groups)

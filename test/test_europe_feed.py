@@ -355,6 +355,76 @@ def incremental() -> None:
     session.close()
 
 
+def rotation() -> None:
+    """T24: europe_tech Workday tenants rotate in 3 groups (run_log); tier-1 override; skipped = untouched health."""
+    assert [se.workday_group(c, 3) for c in ("leonardo", "airbus_ds", "salesforce")] == [0, 1, 2]  # crc32, stable
+    session = SessionLocal()
+    session.query(RunLog).delete()
+    session.commit()
+    calls = []
+
+    def scraper(company, ats_name, tier=2):
+        def run(self):
+            calls.append(company)
+            return [JobPosting(company, "1", "Software Intern", "London, UK", None)]
+        return type("S", (), {"company": company, "ats": ats_name, "entry": {"tier": tier}, "run": run})()
+    eu = [scraper("leonardo", "workday"), scraper("airbus_ds", "workday"), scraper("salesforce", "workday"),
+          scraper("gh", "greenhouse")]
+
+    def main(*argv, cfg=None):
+        calls.clear()
+        with patch.dict(se.FEED_SCRAPERS, {"munich": [], "europe_tech": eu}), patch.object(sys, "argv", ["x", *argv]), \
+                patch.dict(se.FEEDS["europe_tech"], cfg or {}), patch.object(se, "deliver_pending", lambda *a, **k: 0), \
+                patch.object(se, "notify_health_summary", lambda r: False):
+            se.main()
+        session.expire_all()
+        return calls[:]
+
+    assert main("--force") == ["leonardo", "gh"]  # nothing logged yet: group 0
+    assert main("--force") == ["airbus_ds", "gh"]
+    h = session.get(ScraperHealth, "europe_tech:salesforce")
+    assert h is None, "a tenant not yet due has no health row (not a failed or empty run)"
+    leo = session.get(ScraperHealth, "europe_tech:leonardo")
+    leo_run, leo_row = leo.last_run_at, _rows(session, "europe_tech", "leonardo")["1"]
+    assert (leo.consecutive_failures, leo.last_incomplete, leo_row.missed_runs, leo_row.is_active) == (0, None, 0, True)
+    assert main("--force") == ["salesforce", "gh"]
+    leo = session.get(ScraperHealth, "europe_tech:leonardo")
+    assert leo.last_run_at == leo_run and _rows(session, "europe_tech", "leonardo")["1"].missed_runs == 0
+    assert main("--force") == ["leonardo", "gh"], "wraps around"
+    assert [r.workday_group for r in session.query(RunLog).filter_by(feed="europe_tech").order_by(RunLog.id)] == [0, 1, 2, 0]
+    assert {r.workday_group for r in session.query(RunLog).filter_by(feed="munich")} == {None}
+    # --company: that tenant now, whatever is due, and not logged (rotation state unchanged)
+    assert main("--company", "salesforce") == ["salesforce"]
+    # tier-1 override: fetched every run, outside the rotation
+    eu[2].entry = {"tier": 1}
+    assert main("--force", cfg={"workday_tier1_every_run": True}) == ["airbus_ds", "salesforce", "gh"]
+    assert main("--force") == ["salesforce", "gh"]  # flag off: back in its own group (2)
+    # no workday_groups key (munich): no rotation at all
+    with patch.dict(se.FEEDS["europe_tech"]):
+        del se.FEEDS["europe_tech"]["workday_groups"]
+        assert main("--force") == ["leonardo", "airbus_ds", "salesforce", "gh"]
+    # --dry-run fetches only the due group and names it; reads run_log, writes nothing
+    out = io.StringIO()
+    n = session.query(RunLog).count()
+    with self_log() as log, contextlib.redirect_stdout(out):
+        due = main("--feed", "europe_tech", "--dry-run")
+    assert due == ["leonardo", "gh"] and "Workday group 0/3 due: leonardo" in log.getvalue(), (due, log.getvalue())
+    assert session.query(RunLog).count() == n
+    session.close()
+
+
+@contextlib.contextmanager
+def self_log():
+    import logging
+    buf = io.StringIO()
+    handler = logging.StreamHandler(buf)
+    se.logger.addHandler(handler)
+    try:
+        yield buf
+    finally:
+        se.logger.removeHandler(handler)
+
+
 def demo() -> None:
     acme, _ = loader()
     policy()
@@ -365,6 +435,7 @@ def demo() -> None:
     flood_digest()
     schedule()
     incremental()
+    rotation()
     print("ok")
 
 
