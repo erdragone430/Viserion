@@ -100,6 +100,17 @@ def policy() -> None:
     assert got == {"1": ("intern", 1, True), "5": ("junior", 2, True)}, got
     got = {p.external_id: c for p, c, _ in se.apply_policy("europe_tech", facets, ps)}
     assert set(got) == {"1", "3", "4", "5"} and got["4"]["tier"] == 2 and got["4"]["requires_clearance"]
+    # role_family_policy: the stricter of the two wins; non-tech is stored (not notified), never dropped
+    ps = [JobPosting("c", "a", "Finance Intern", "Paris, France", None),            # notify x store -> store
+          JobPosting("c", "b", "Data Science Intern", "Paris, France", None),       # notify x notify -> notify
+          JobPosting("c", "c", "Senior Marketing Manager", "Paris, France", None),  # drop x store -> drop
+          JobPosting("c", "d", "Software Engineer", "Paris, France", None),         # store x notify -> store
+          JobPosting("c", "e", "Graduate Systems Engineer", "Paris, France", None)]  # engineering -> notify
+    got = {p.external_id: (c["role_family"], n) for p, c, n in se.apply_policy("europe_tech", plain, ps)}
+    assert got == {"a": ("finance_business", False), "b": ("data_ml", True), "d": ("software", False),
+                   "e": ("engineering", True)}, got
+    with patch.dict(se.FEEDS["europe_tech"]["role_family_policy"], {"finance_business": "drop"}):
+        assert "a" not in {p.external_id for p, _, _ in se.apply_policy("europe_tech", plain, ps)}
     # munich: everything, unclassified
     assert [(p.external_id, c, n) for p, c, n in se.apply_policy("munich", plain, ps)] == \
         [(p.external_id, {}, True) for p in ps]

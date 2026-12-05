@@ -2,7 +2,7 @@
 
 seniority(): intern / working_student / placement / graduate / junior / experienced / unknown.
 role_family(): software / data_ml / quant / hardware_embedded / security / it_infra / product /
-research / finance_business / other. classify(): both plus geo, remote, clearance, category, tier.
+research / finance_business / engineering / other. classify(): both plus geo, remote, clearance, category, tier.
 
 ponytail: keyword regexes, first match wins in a fixed order. Upgrade path if precision ever
 matters more: per-language token lists + a scored match, or an LLM pass on `unknown` only.
@@ -87,27 +87,32 @@ def seniority(title: str, description: str | None = None) -> str:
 
 # --- role family ---------------------------------------------------------------------------
 _FAMILIES = [  # order matters: first hit wins
-    ("quant", _rx(r"quant\w*", r"trad(?:er|ers|ing)", r"algorithmic", r"market mak\w+", r"strategist")),
+    ("quant", _rx(r"quant\w*", r"strats?", r"trad(?:er|ers|ing)", r"algorithmic", r"market mak\w+", r"strategist")),
     ("product", _rx(r"product (?:manager|owner|management|designer)", r"produktmanager\w*", r"chef de produit",
                     r"ux", r"ui/ux", r"user experience")),
     ("security", _rx(r"security", r"cyber\w*", r"ciber\w*", r"penetration", r"pentest\w*", r"soc", r"infosec", r"cryptograph\w*",
                      r"sicherheit\w*", r"s[ée]curit[ée]", r"sicurezza", r"seguridad", r"red team", r"threat")),
     ("data_ml", _rx(r"data", r"machine learning", r"ml", r"ai", r"k[uü]nstliche intelligenz", r"deep learning", r"nlp",
                     r"llm\w*", r"computer vision", r"analytics", r"mlops", r"daten\w*", r"donn[ée]es", r"dati",
-                    r"datos", r"intelligence artificielle", r"generative", r"statistic\w*")),
+                    r"datos", r"intelligence artificielle", r"ia", r"generative", r"g[ée]n[ée]rative", r"statistic\w*")),
     ("hardware_embedded", _rx(r"embedded", r"eingebettet\w*", r"firmware", r"hardware", r"fpga", r"asic", r"vlsi",
                               r"electronic\w*", r"elektronik\w*", r"[ée]lectronique", r"electrical", r"elektrotechnik",
                               r"pcb", r"rf", r"chip", r"semiconductor", r"avionic\w*", r"mechatroni\w*", r"silicon",
-                              r"verification engineer", r"systemes embarqu[ée]s", r"embarqu[ée]")),
+                              r"verification\w*", r"systemes embarqu[ée]s", r"embarqu[ée]", r"antenna\w*", r"microwave", r"optical",
+                              r"ic design", r"detector\w*", r"hochfrequenz\w*", r"nachrichtentechnik", r"elektro\w*",
+                              r"system ip", r"power engineer\w*", r"gnc")),
     ("software", _rx(r"software\w*", r"developer", r"entwickler\w*", r"softwareentwickl\w*", r"d[ée]veloppeu[rs]\w*",
                      r"sviluppatore", r"desarrollador\w*", r"programist\w*", r"ontwikkelaar", r"programmer",
                      r"backend", r"back-end", r"frontend", r"front-end", r"full[- ]?stack", r"ios", r"android",
                      r"mobile", r"web", r"java\w*", r"python", r"c\+\+", r"golang", r"rust", r"kotlin",
-                     r"\w*informati(?:[ck]\w*|que)", r"computer science", r"test automation", r"qa")),
+                     r"\w*informati(?:[ck]\w*|que)", r"informationstechni\w*", r"computer science", r"test automation", r"qa",
+                     r"sw", r"programming", r"programmier\w*", r"compiler\w*", r"gpu", r"logiciel\w*",
+                     r"tech", r"technology", r"technologies")),
     ("it_infra", _rx(r"devops", r"sre", r"site reliability", r"infrastructure", r"infrastruktur", r"cloud",
                      r"network\w*", r"netzwerk\w*", r"r[ée]seaux?", r"system administrator", r"sysadmin",
                      r"administrat\w*", r"it support", r"it[- ]\w+", r"platform engineer\w*", r"linux", r"kubernetes",
-                     r"database administrator", r"dba", r"helpdesk", r"service desk")),
+                     r"database administrator", r"dba", r"helpdesk", r"service desk", r"technical support",
+                     r"syst[eè]mes d.information", r"information systems?")),
     ("research", _rx(r"research\w*", r"forsch\w*", r"recherche", r"ricerca", r"investigaci[oó]n", r"phd",
                      r"doktorand\w*", r"postdoc\w*", r"scientist", r"r&d")),
     ("finance_business", _rx(r"financ\w*", r"finanz\w*", r"accounting", r"accountant", r"buchhalt\w*", r"controlling",
@@ -116,6 +121,10 @@ _FAMILIES = [  # order matters: first hit wins
                              r"compliance", r"legal", r"recht\w*", r"hr", r"recruit\w*", r"talent acquisition", r"human resources", r"personal\w*",
                              r"operations", r"analyst", r"strategy", r"procurement", r"einkauf", r"treasury",
                              r"economist", r"wealth", r"asset management", r"equit(?:y|ies)", r"credit", r"kyc", r"aml")),
+    # last: an engineering title that no family above claims (systems, mechanical, test, production, ...)
+    ("engineering", _rx(r"\w*engineer\w*", r"\w*ing[ée]nieur\w*", r"\w*ingenieur\w*", r"technici\w*", r"\w*technik",
+                        r"robotic\w*", r"automat\w*", r"mechani\w*", r"aerospace", r"avionics", r"systems?",
+                        r"syst[eè]mes?", r"systeme?", r"digital\w*")),
 ]
 
 

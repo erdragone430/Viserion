@@ -128,7 +128,7 @@ class FakeScraper:
 
 
 def _job(i, company="acme", url=None):
-    return JobPosting(company=company, external_id=str(i), title=f"Intern {i}", location="Munich", url=url)
+    return JobPosting(company=company, external_id=str(i), title=f"Software Intern {i}", location="Munich", url=url)
 
 
 def _rows(session, feed, company="acme"):

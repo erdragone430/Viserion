@@ -328,3 +328,14 @@ GitHub when the loop was created: T01 handles both.
 - Not incremental and now the biggest load: Eightfold citi + lockheed_martin_uk (100 each, page cap), deutsche-boerse 102.
   Not in scope; a later task could add incremental to those adapters if they sort newest-first.
 - Roadmap now has two "T27" ids (this one and Stage F's role-family task); next iteration takes Stage F T27.
+
+## 2026-12-05T16:10Z T27 (role-family policy)
+- Measured on .agent/tmp/t27/real.db, 1353 postings with a notify seniority: before other 530, finance_business 374,
+  software 137, data_ml 108, quant 75, it_infra 40, hardware 34, product 21, security 20, research 14.
+- Spot check found many real tech roles in other (Airbus "Ingénieur ...", "Graduate Systems Engineer", "Junior SW Engineer",
+  "GPU Compiler Intern", "... Technology Apprentice", "Stage IA Générative", "Antenna Engineer"). Fixed classify.role_family
+  with table tests; added "engineering" as a last-resort family (after finance_business, so "Sales Engineer" stays business).
+  Decision: engineering is notified (task example "Engineering Intern"). After: tech families 623, other 346, finance 363.
+- Policy: FEEDS europe_tech role_family_policy; apply_policy takes the stricter (drop > store > notify). Unknown families
+  default to notify. Munich untouched (no seniority_policy -> early return).
+- Dashboard: Role family multiselect + column. test_feeds fake titles became "Software Intern N". Whole suite green.

@@ -34,6 +34,13 @@ FEEDS = {
             "intern": "notify", "working_student": "notify", "placement": "notify", "graduate": "notify",
             "junior": "notify", "experienced": "drop", "unknown": "store",
         },
+        # scrapers.classify role_family -> same actions; the stricter of the two policies wins
+        # (drop > store > notify), so a tech-only chat never drops a non-tech posting, it only stores it
+        "role_family_policy": {
+            "software": "notify", "data_ml": "notify", "quant": "notify", "hardware_embedded": "notify",
+            "security": "notify", "it_infra": "notify", "research": "notify", "engineering": "notify",
+            "product": "store", "finance_business": "store", "other": "store",
+        },
         # stored in job_postings.priority; 1 = top, higher = less important (default 1)
         "priority": {"junior": 2},
         # no Europe/UK country found in any location -> dropped, unless the adapter is region_prefiltered

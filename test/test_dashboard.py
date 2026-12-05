@@ -28,10 +28,10 @@ def _seed() -> None:
             JobPostingRow(feed="munich", company="acme", external_id="m1", title="Werkstudent Software",
                           location="Munich", notify_status="sent", first_seen_at=NOW),
             JobPostingRow(feed="europe_tech", company="bank", external_id="e1", title="Summer Analyst",
-                          notify_status="pending", seniority="intern", country="GB", category="banking",
+                          notify_status="pending", seniority="intern", role_family="finance_business", country="GB", category="banking",
                           tier=1, first_seen_at=NOW),
             JobPostingRow(feed="europe_tech", company="chips", external_id="e2", title="Graduate Engineer",
-                          notify_status="pending", seniority="graduate", country="DE,NL", category="semis",
+                          notify_status="pending", seniority="graduate", role_family="engineering", country="DE,NL", category="semis",
                           tier=2, first_seen_at=NOW),
             ScraperHealth(company="acme", feed="munich", consecutive_failures=0, last_success_at=NOW),
             ScraperHealth(company="europe_tech:bank", feed="europe_tech", ats="workday", consecutive_failures=0,
@@ -67,13 +67,18 @@ def demo() -> None:
     assert not at.exception, at.exception
     assert _shown(at) == {"Summer Analyst", "Graduate Engineer"}, _shown(at)
     labels = [m.label for m in at.multiselect]
-    assert labels == ["Company", "Seniority", "Country", "Category", "Tier"], labels
-    country = at.multiselect[2]
+    assert labels == ["Company", "Seniority", "Role family", "Country", "Category", "Tier"], labels
+    family = at.multiselect[2]
+    assert family.options == ["engineering", "finance_business"], family.options
+    family.set_value(["engineering"]).run()
+    assert _shown(at) == {"Graduate Engineer"}, _shown(at)
+    family.set_value([]).run()
+    country = at.multiselect[3]
     assert set(country.options) == {"DE", "GB", "NL"}, country.options
     country.set_value(["NL"]).run()  # multi-country posting matches on any of its countries
     assert _shown(at) == {"Graduate Engineer"}, _shown(at)
     country.set_value([]).run()
-    at.multiselect[4].set_value([1]).run()
+    at.multiselect[5].set_value([1]).run()
     assert _shown(at) == {"Summer Analyst"}, _shown(at)
 
     health = at.dataframe[1].value

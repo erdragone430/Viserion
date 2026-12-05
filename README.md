@@ -163,6 +163,11 @@ country/city via `scrapers/geo.py`, remote, clearance) and filtered by
 | unknown | stored, `notify_status='suppressed'` |
 | experienced | not stored |
 
+The role family then applies on top (`role_family_policy`, the stricter result wins):
+software, data_ml, quant, hardware_embedded, security, it_infra, research and
+engineering are notified; product, finance_business and other are only stored
+(`notify_status='suppressed'`), never dropped.
+
 Postings with no Europe/UK location are dropped unless the adapter's request is
 already region-filtered. Jobs already announced in the Munich chat are stored but
 not re-sent. A company's first successful fetch is stored silently (auto-seed).
@@ -176,8 +181,8 @@ docker compose up -d --build dashboard   # depends on the db service, see below
 ```
 
 Streamlit UI at `http://localhost:8501`. A "Feed" switch picks `munich` (default,
-unchanged view) or `europe_tech` (extra seniority / country / category / tier
-filters); the "Scraper health" section shows each feed's scrapers incl.
+unchanged view) or `europe_tech` (extra seniority / role family / country / category /
+tier filters); the "Scraper health" section shows each feed's scrapers incl.
 `seeded_at` and whether the last run was incomplete.
 
 ## Database

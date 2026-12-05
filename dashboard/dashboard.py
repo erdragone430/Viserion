@@ -106,8 +106,9 @@ if europe:
         return sorted(df[col].dropna().unique().tolist())
 
     countries = sorted({c for v in df["country"].dropna() for c in v.split(",") if c})
-    ecol1, ecol2, ecol3, ecol4 = st.columns(4)
+    ecol1, ecol5, ecol2, ecol3, ecol4 = st.columns(5)
     sel_seniority = ecol1.multiselect("Seniority", opts("seniority"), placeholder="All")
+    sel_family = ecol5.multiselect("Role family", opts("role_family"), placeholder="All")
     sel_country = ecol2.multiselect("Country", countries, placeholder="All")
     sel_category = ecol3.multiselect("Category", opts("category"), placeholder="All")
     sel_tier = ecol4.multiselect("Tier", [int(t) for t in opts("tier")], placeholder="All")
@@ -117,6 +118,8 @@ filtered = df if not selected_companies else df[df["company"].isin(selected_comp
 if europe:
     if sel_seniority:
         filtered = filtered[filtered["seniority"].isin(sel_seniority)]
+    if sel_family:
+        filtered = filtered[filtered["role_family"].isin(sel_family)]
     if sel_country:
         # country is comma-joined ISO-2 for multi-location postings
         filtered = filtered[filtered["country"].fillna("").str.split(",").apply(lambda cs: bool(set(cs) & set(sel_country)))]
@@ -148,7 +151,7 @@ col2.metric("Distinct companies", filtered["company"].nunique())
 
 display_cols = ["company", "title", "location", "department", "posted_at", "first_seen_at"]
 if europe:
-    display_cols = ["company", "title", "seniority", "country", "city", "category", "tier", "notify_status", "first_seen_at"]
+    display_cols = ["company", "title", "seniority", "role_family", "country", "city", "category", "tier", "notify_status", "first_seen_at"]
 event = st.dataframe(
     filtered[display_cols],
     width="stretch",

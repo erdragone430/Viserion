@@ -208,11 +208,15 @@ def deliver_pending(session, feed: str, company: str | None = None, report: RunR
     return sent
 
 
+_STRICTNESS = ["notify", "store", "drop"]
+
+
 def apply_policy(feed: str, scraper, postings) -> list[tuple]:
     """(posting, extra columns, notify?) for every posting the feed stores.
 
     Feeds without a seniority_policy (munich) keep everything, unclassified, as before. Otherwise
-    each posting is classified; "drop" seniorities and (europe_only) postings with no Europe/UK
+    each posting is classified; seniority_policy and role_family_policy each give an action and the
+    stricter wins; "drop" postings and (europe_only) postings with no Europe/UK
     country are discarded, unless the adapter scoped the region server-side.
     """
     cfg = FEEDS[feed]
@@ -224,7 +228,8 @@ def apply_policy(feed: str, scraper, postings) -> list[tuple]:
     kept = []
     for p in postings:
         cols = classify(p, entry)
-        action = policy[cols["seniority"]]
+        action = max(policy[cols["seniority"]], cfg.get("role_family_policy", {}).get(cols["role_family"], "notify"),
+                     key=_STRICTNESS.index)
         if action == "drop" or (cfg.get("europe_only") and not cols["country"] and not prefiltered):
             continue
         cols["priority"] = cfg.get("priority", {}).get(cols["seniority"], 1)

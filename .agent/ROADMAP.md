@@ -264,7 +264,11 @@ build them. For any new site, read its robots.txt AND the terms/notice on its ca
 pages: if they explicitly prohibit automated collection, mark that company blocked with
 the quote and move on.
 
-- [ ] T27 Notify only tech roles (role-family policy)
+- [x] T27 Notify only tech roles (role-family policy)
+  - Done 2026-12-05: role_family_policy in config/feeds.py, stricter of the two wins in apply_policy.
+    classify.role_family fixed first (tech/technology, SW, GPU, compiler, IA, Strats, antenna, verification,
+    technical support, ...) plus a new last-resort "engineering" family (notified). On the T27 temp DB
+    (1353 notify-eligible): tech families 428 -> 623; other 530 -> 346, finance_business 374 -> 363.
   - config/feeds.py europe_tech gets "role_family_policy", applied together with
     seniority_policy (the stricter outcome wins): notify = software, data_ml, quant,
     hardware_embedded, security, it_infra, research; store (notify_status "suppressed") =
