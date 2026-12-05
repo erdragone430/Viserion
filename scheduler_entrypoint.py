@@ -4,6 +4,7 @@ load_dotenv()  # must run before db.session reads DATABASE_URL at import time
 import zlib
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -266,13 +267,14 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
         health.last_run_at = run_ts
 
         # incremental fetch (feeds with full_pass_hours, adapters with `incremental`): stop paging at a
-        # page of already-stored active ids, except on the periodic full pass that deactivation relies on
+        # page of ids already SEEN (kept or dropped) since the last full attempt, except on the periodic
+        # full attempt that deactivation relies on. Based on the attempt, not on a counted full pass:
+        # tenants that always hit the page cap / request budget would otherwise never go incremental.
         incremental = bool(cfg.get("full_pass_hours") and getattr(scraper, "incremental", False))
         if incremental:
-            last_full = health.last_full_pass_at and health.last_full_pass_at.replace(tzinfo=timezone.utc)
-            full_due = not last_full or run_ts - last_full >= timedelta(hours=cfg["full_pass_hours"]) - INTERVAL_SLACK
-            scraper.known_ids = frozenset() if full_due else frozenset(r[0] for r in session.query(
-                JobPostingRow.external_id).filter_by(feed=feed, company=scraper.company, is_active=True))
+            last = health.last_full_attempt_at and health.last_full_attempt_at.replace(tzinfo=timezone.utc)
+            full_due = not last or run_ts - last >= timedelta(hours=cfg["full_pass_hours"]) - INTERVAL_SLACK
+            scraper.known_ids = frozenset() if full_due else frozenset(json.loads(health.seen_ids or "[]"))
 
         http.take_stats()  # count only this scraper's requests below
         try:
@@ -292,6 +294,12 @@ def run_scraper(session, scraper, seed_mode: bool = False, feed: str = "munich",
             return
 
         _collect_host_stats(report, feed, scraper.company)
+        if incremental:
+            # ponytail: ids that vanished stay "seen" until the next full attempt resets the set (<= 24 h)
+            seen = {p.external_id for p in postings} | (set() if full_due else scraper.known_ids)
+            health.seen_ids = json.dumps(sorted(seen))
+            if full_due:
+                health.last_full_attempt_at = run_ts
         if (health.consecutive_failures or 0) >= FAILURE_ALERT_THRESHOLD:
             report.recovered.append(key)
 

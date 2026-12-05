@@ -203,10 +203,11 @@ Schema v3 adds the nullable `scraper_health.last_full_pass_at` (incremental
 fetch, below). Same backup + transaction.
 
 Incremental fetch (europe_tech only): adapters whose listing is newest first
-(Workday, Oracle, IBM) stop paging at a page whose postings are all already
-stored and active. Such a run never counts toward deactivation; a full pass
-(every page) is done at least every `full_pass_hours` (24) per company, and
-only full passes count as "missed". Munich is not affected.
+(Workday, Oracle, IBM) stop paging at a page whose postings were all already
+returned since the last full attempt (kept or dropped by the policy). Such a run
+never counts toward deactivation; a full attempt (every page, up to the page
+cap / request budget) is made at least every `full_pass_hours` (24) per company,
+and only complete full passes count as "missed". Munich is not affected.
 
 Schema v4 adds `run_log.workday_group`: europe_tech's Workday tenants are split
 into `workday_groups` (3) groups by `crc32(slug) % 3` and each run fetches only
@@ -220,6 +221,11 @@ seconds per run, feed and platform host (Europe adapters only; Munich uses plain
 429 to more than half of its requests in the last 2 europe_tech runs
 (`host_cooldown_after_runs`), the next run skips its scrapers (marked
 incomplete, no deactivation) and the health summary says so once.
+
+Schema v6 adds `scraper_health.last_full_attempt_at` and `seen_ids` (JSON list
+of external ids returned since that attempt), which drive the incremental
+fetch above. Before v6 it compared pages with stored postings only and timed
+full passes on completed ones, so it saved nothing (T26).
 
 ### Notification queue
 
@@ -276,7 +282,7 @@ notification. Scraper-health failure alerts are never suppressed.
 ## Deploy & rollback
 
 The first scheduler run after deploying the feeds branch migrates the DB to
-schema v5 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
+schema v6 (see above) and leaves `jobs.db.bak-<timestamp>` next to it (the 5
 newest backups are kept).
 
 **The migration is one-way for older code**: pre-feeds code (`main` before
@@ -297,7 +303,7 @@ Postings collected between the migration and the rollback are only in the
 
 Rolling back only the Europe feed is simpler: unset `TELEGRAM_CHAT_ID_EUROPE`
 (store only) or move `targets/europe_tech.json` away (feed becomes a no-op).
-Munich is unaffected either way. Older feeds code (schema v1–v4) runs fine on a v5
+Munich is unaffected either way. Older feeds code (schema v1–v5) runs fine on a v6
 DB; it just doesn't write the newer columns.
 
 ### Scheduling

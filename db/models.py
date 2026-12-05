@@ -58,6 +58,10 @@ class ScraperHealth(Base):
     last_job_count = Column(Integer)  # postings kept on the last successful run (deactivation guard)
     last_incomplete = Column(Text)  # why the last successful run didn't count toward deactivation (guard), NULL = it did
     last_full_pass_at = Column(DateTime)  # last run that saw the whole listing and counted (incremental adapters)
+    # --- schema v6 (incremental adapters): when the last full pass was ATTEMPTED (successful fetch, even if
+    # capped/incomplete) and the external_ids the adapter returned since then (JSON list, kept + dropped)
+    last_full_attempt_at = Column(DateTime)
+    seen_ids = Column(Text)
 
 
 class SentTelegramMessage(Base):

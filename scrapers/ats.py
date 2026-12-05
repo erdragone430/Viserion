@@ -12,7 +12,7 @@ Every adapter:
   feed's classifier (Phase 5), applied after `run()`.
 
 Incremental fetch: adapters with `incremental = True` page a newest-first listing. The
-scheduler may set `known_ids` (external_ids it already stores as active); a page whose rows
+scheduler may set `known_ids` (external_ids returned since the last full attempt); a page whose rows
 are all known ends that listing early and sets `early_stopped = True`. Not incomplete: the
 scheduler just doesn't count such a run toward deactivation. Empty `known_ids` = full pass.
 
@@ -86,8 +86,6 @@ class AtsAdapter(BaseScraper):
 
     def _seen_before(self, batch: list) -> bool:
         """True (and early_stopped) when every row of this newest-first page is already known."""
-        # ponytail: known_ids are only the STORED (kept) postings, so a page with any dropped posting
-        # (senior, non-Europe) never matches and paging just continues; correct, only saves less.
         if not (self.known_ids and batch) or not all(p.external_id in self.known_ids for p in self.parse(batch)):
             return False
         self.early_stopped = True

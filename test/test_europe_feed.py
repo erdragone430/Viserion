@@ -341,7 +341,7 @@ def incremental() -> None:
     h, rows = run(range(51, 1, -1))  # nothing new: one request; 20 kept is no ">50% drop"
     assert calls == [0] and h.last_incomplete is None and h.last_job_count == 50
     assert all(r.missed_runs == 0 for r in rows.values())
-    h.last_full_pass_at = datetime.now(timezone.utc) - timedelta(hours=25)  # full pass due
+    h.last_full_attempt_at = datetime.now(timezone.utc) - timedelta(hours=25)  # full pass due
     session.commit()
     h, rows = run(range(51, 1, -1))
     assert calls == [0, 20, 40] and not wd.early_stopped and h.last_full_pass_at > first_full
@@ -352,6 +352,51 @@ def incremental() -> None:
     with serve, patch.object(se, "notify_new_job", return_value=True):
         se.run_scraper(session, wd, feed="munich", seed_mode=True)
     assert calls == [0, 20, 40] and not wd.known_ids
+    session.close()
+
+
+def incremental_seen() -> None:
+    """T27: known_ids = ids SEEN (dropped ones too); full pass due on the last full ATTEMPT (capped tenants)."""
+    init_db()
+    session = SessionLocal()
+    wd = ats.Workday("wds", host="wds.wd3.myworkdayjobs.com", tenant="wds", site="Ext",
+                     applied_facets={"locationCountry": ["x"]}, search_texts=[""], request_budget=2)
+    # listing of 60 never fits the budget: every full attempt is incomplete, like jpmorgan/leonardo
+    listing, calls = [], []
+
+    def request(_self, method, url, json=None, **kw):
+        calls.append(json["offset"])
+        return Resp({"jobPostings": listing[json["offset"]:json["offset"] + json["limit"]]})
+
+    def run(ids):
+        # every other posting is senior -> dropped by the policy, so no page is all STORED ids
+        listing[:] = [{"title": f"{'Senior' if i % 2 else 'Graduate'} Engineer {i}", "externalPath": f"/job/{i}",
+                       "locationsText": "London", "bulletFields": [f"S{i}"]} for i in ids]
+        calls.clear()
+        with patch.object(ats, "session", lambda: type("S", (), {"request": request})()), \
+                patch.object(se, "notify_new_job", return_value=True):
+            se.run_scraper(session, wd, feed="europe_tech")
+        session.expire_all()
+        return session.get(ScraperHealth, "europe_tech:wds"), _rows(session, "europe_tech", "wds")
+
+    h, rows = run(range(60, 0, -1))  # full attempt: budget used up, so not a counted full pass
+    assert calls == [0, 20] and wd.incomplete and len(rows) == 20, (calls, len(rows))
+    assert h.last_full_attempt_at and h.last_full_pass_at is None and len(json.loads(h.seen_ids)) == 40
+    first_attempt = h.last_full_attempt_at
+    h, rows = run(range(61, 1, -1))  # one new on top: page 2 (41..22) is all seen -> stop within budget
+    assert calls == [0, 20] and wd.early_stopped and not wd.incomplete, calls
+    h, rows = run(range(62, 2, -1))  # 62 new: page 1 has it, page 2 (42..23) all seen
+    assert calls == [0, 20] and wd.early_stopped and rows["S62"].notify_status == "pending"
+    assert h.last_full_attempt_at == first_attempt and {"S61", "S62", "S21"} <= set(json.loads(h.seen_ids))
+    h, rows = run(range(62, 2, -1))  # nothing new: one request
+    assert calls == [0] and wd.early_stopped
+    assert all(r.missed_runs == 0 for r in rows.values())
+    h.last_full_attempt_at = datetime.now(timezone.utc) - timedelta(hours=25)
+    session.commit()
+    h, rows = run(range(62, 2, -1))  # full attempt again: seen ids reset to this run's pages
+    assert calls == [0, 20] and not wd.early_stopped and h.last_full_attempt_at > first_attempt.replace(tzinfo=None)
+    assert sorted(json.loads(h.seen_ids)) == sorted(f"S{i}" for i in range(23, 63)), "reset, old ids gone"
+    assert all(r.missed_runs == 0 and r.is_active for r in rows.values()), "capped run never counts as missed"
     session.close()
 
 
@@ -492,6 +537,7 @@ def demo() -> None:
     flood_digest()
     schedule()
     incremental()
+    incremental_seen()
     rotation()
     cooldown()
     print("ok")
