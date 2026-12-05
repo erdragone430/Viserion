@@ -342,7 +342,10 @@ the quote and move on.
     where a programmes page exists. Show watchers in the dashboard health view.
   - Tests: normalisation stability, seed, change with/without relevant lines, selector.
 
-- [ ] T34 Final verification (Stage F)
+- [x] T34 Final verification (Stage F)
+  - done: suite green (12); Munich main 685 vs branch 688 (3 MAN ids, main's own code gave MAN 49 then 52 = site);
+    europe dry 98 scrapers, 97 ran, 7121 kept (702 notify vs 1832 by seniority alone), 788 requests, g_research 429;
+    11 watchers OK; FINAL_REPORT coverage/defence/notify/watchers/blocked sections; .agent/DONE written
   - As T26: whole suite, live dry runs of both feeds, Munich identity check on main vs
     branch. Update docs/FINAL_REPORT.md: new coverage table (tier 1/2/3 and a defence
     row), notify counts before/after T27, list of watchers, blocked companies with

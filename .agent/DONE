@@ -1,0 +1,10 @@
+Europe Tech feed: Stages A-F done (T01-T34), branch feature/europe-feed, nothing merged or deployed.
+- Suite green (12 test files, all in CI).
+- Munich identity (T34): main 685 vs branch 688; only 3 MAN ids, MAN site varies between calls; scraper code unchanged.
+- europe_tech dry run: 98 scrapers, 97 ran, 7121 kept, 702 notify (tech-only policy), 788 requests.
+- Coverage: tier 1 30/40 (75%), tier 1+2 76/104 (73%), defence 21/28; 11 page watchers.
+- Blocked: Google/DeepMind, Meta (owner), Apple, Bloomberg, Two Sigma (ToS), Citadel x2 (Cloudflare).
+- Owner to confirm: KNDS, Saab, BAE terms (generic copyright only); Munich robots.txt finding; D2 schedule.
+- Known noise: Workday per-IP 429s (G-Research this run) -> incomplete runs, health alert after 3.
+- Biggest load: Deutsche Börse 102, JPMC Oracle 100 (dry; ~1 with T27 state), Citi Eightfold 100.
+- Details: docs/FINAL_REPORT.md, .agent/JOURNAL.md.

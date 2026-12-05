@@ -430,3 +430,15 @@ GitHub when the loop was created: T01 handles both.
   404: marshall_wace, optiver/imc students pages, nomura early-careers subpage; HRT campus 403 (not retried).
 - Tests: new test/test_watch.py (in CI), dashboard + migration tests extended. Whole suite green. Munich untouched (watchers
   only run with europe_tech). FINAL_REPORT (T34): list the 11 watchers.
+
+## 2026-12-05T17:25Z T34
+- Whole suite green (12 files, CI order). Harness .agent/tmp/t34/run.sh (untracked; T22 main_ids.py + T26 count_run.py,
+  Telegram blocked, temp DB). Fresh main worktree /tmp/viserion_main with the gitignored Munich targets copied in.
+- Munich identity: main 685 vs branch 688, only MAN 6827/6828/6833 differ (same as T26). main's code alone returned MAN 52
+  minutes later (49 in the check); MAN scraper unchanged vs main (only optional JobPosting fields) -> site variance.
+- europe_tech dry run (group 0): 98 scrapers, 97 ran, 29643 fetched / 7121 kept, 702 notify / 6419 store; old
+  seniority-only policy would notify 1832. 788 requests (no stored state, so T27 incremental off). g_research failed on
+  Workday 429 at its first request (per-IP limit; not retried); 0 kept jetbrains, miro. 11 watchers fetched fine.
+- docs/FINAL_REPORT.md: coverage table (tier 1/2/3, 1+2, defence; watcher column), T34 verification, notify before/after
+  T27, watcher list, blocked companies with quotes, owner-to-confirm list (KNDS, Saab, BAE), schema v6/v7, 24 adapters.
+- Coverage numbers use docs/ats_report.md (CedarDB counted as watcher, not adapter). .agent/DONE written.
