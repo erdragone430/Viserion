@@ -172,6 +172,49 @@ updated (status verified) for the companies it covers. Respect robots.txt.
 
 ---
 
+## Stage E: lighter on the sites (added 2026-12-05)
+
+Goal: fewer requests per run and visible rate-limit data, so production never needs
+proxies. Same rules as before: Munich must not change (prove it), suite green, no network
+in tests. Free public proxy lists are out of scope: never add them.
+
+- [ ] T23 Incremental fetch for date-sorted adapters
+  - Adapters whose listing is sorted newest first (Workday with its sort, Oracle with
+    sortBy=POSTING_DATES_DESC, Eightfold/IBM/others if their API sorts by date) stop
+    paging once a whole page contains only external_ids already stored for that
+    feed+company (and still active). Pass the known ids in from the scheduler; adapters
+    stay pure (no DB access inside scrapers/ats.py).
+  - An early stop is NOT incomplete and must not trip the deactivation guard: postings
+    not fetched because of an early stop must not count as missed (missed_runs) either.
+    Design it so a job only counts as missed when the adapter really saw the full listing,
+    and test exactly that.
+  - Keep a periodic full pass (config, default once every 24 h per company) so
+    deactivation still works.
+  - Tests with fixtures: early stop after a page of known ids; full pass when due; no
+    false deactivation.
+- [ ] T24 Spread Workday tenants across runs
+  - europe_tech Workday tenants are split into N groups (config, default 3) by a stable
+    hash of the company slug; each europe_tech run fetches one group in rotation (state
+    from run_log), so every tenant is still visited at least once every N runs. Tier 1
+    tenants may be visited every run (config flag). Non-Workday adapters unaffected.
+  - Health/deactivation must not treat a skipped tenant as a failed or empty run.
+  - --company still runs that tenant immediately; --dry-run shows which group is due.
+  - Tests for the rotation, the tier-1 override and the health interaction.
+- [ ] T25 Rate-limit telemetry and per-host cool-down
+  - scrapers/http.py counts per host per run: requests, 429s, 5xx, total Retry-After
+    seconds waited. Store them per run (run_log column or a small run_host_stats table,
+    migration with backup like v1/v2) and show them in the dashboard health view.
+  - If a host returned 429 on more than half of its requests in K consecutive runs
+    (default K=2), skip that host for the next run (cool-down), mark those scrapers
+    incomplete (no deactivation), and mention it once in the consolidated health alert.
+  - Tests: counters, cool-down trigger and release, alert text.
+- [ ] T26 Final verification again
+  - Whole suite; live dry runs of both feeds as in T07/T22; Munich identity check on main
+    vs branch; report total HTTP requests per feed per run before (from T22's numbers if
+    available, else measure on the parent commit) and after Stage E.
+  - Update docs/FINAL_REPORT.md (new "Load on the sites" section) and README; then write
+    .agent/DONE again.
+
 ## Status note carried over (2026-12-03)
 
 - Workday rate-limits per client IP across all companies on the platform; requests are

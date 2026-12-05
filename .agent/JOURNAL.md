@@ -264,3 +264,8 @@ GitHub when the loop was created: T01 handles both.
   (genuine, as T07), state_street (429 after 40 postings). BlackRock failed on 429 and Salesforce was partial (159): Workday
   per-IP rate limit late in the run, not adapter bugs; left as is (runtime marks them incomplete/failed, health alerts at 3).
 - docs/FINAL_REPORT.md coverage paragraph refreshed with these counts. .agent/DONE written. Logs in .agent/tmp/t22 (untracked).
+
+## 2026-12-05T11:45Z owner review
+- geo.locate fix committed (1b63f01): "Wilmington, DE"/"Reston, VA" etc. no longer count as Europe.
+- Stage E added (T23-T26): incremental fetch, Workday rotation, 429 telemetry + cool-down, final check.
+  .agent/DONE removed so the loop runs Stage E. Owner decisions still open: Meta ToS, Munich robots.txt, D2.
