@@ -1,12 +1,12 @@
-# ATS discovery report — 2026-12-05T14:57:34Z
+# ATS discovery report — 2026-12-05T15:00:07Z
 
 156 companies (+1 covered by another entry).
 
 | status | count |
 |---|---|
 | verified | 100 |
-| custom_needed | 48 |
-| blocked | 4 |
+| custom_needed | 46 |
+| blocked | 6 |
 | failed | 4 |
 
 | ATS (verified + unverified) | count |
@@ -33,7 +33,7 @@
 
 | tier | verified | unverified | custom_needed | failed | other |
 |---|---|---|---|---|---|
-| 1 | 29 | 0 | 6 | 1 | 4 |
+| 1 | 29 | 0 | 4 | 1 | 6 |
 | 2 | 45 | 0 | 18 | 1 | 0 |
 | 3 | 26 | 0 | 24 | 2 | 0 |
 
@@ -54,12 +54,10 @@
 
 | tier | company | category | ATS | Munich scraper | notes |
 |---|---|---|---|---|---|
-| 1 | Bloomberg | exchange_fintech | custom |  | T28: listings on Avature: bloomberg.avature.net/careers/SearchJobs (robots allows /careers); dedicated Avature adapter T30 |
 | 1 | CedarDB | database | custom |  | T28: no job listings: 'Join the Team' is a mailto (contact@cedardb.com); watcher only (T33), https://cedardb.com/about/ |
 | 1 | D. E. Shaw | quant_trading | custom |  | T28: own Next.js site: deshaw.com/careers embeds every posting in __NEXT_DATA__ (regularJobs + internships, office per job; London 5 of 93); one request, dedicated adapter or watcher |
 | 1 | Meta | software | custom | yes | no known ATS signature on the careers pages; HTTP 400 https://www.metacareers.com/jobs; recruitee:meta belongs to 'Addis Ababa University', not this company |
 | 1 | Quantum Systems | defense | custom |  | T28: quantum-systems.com/careers HTTP 403 (plain) / 522 (browser): Cloudflare; no ATS found by guesses (ashby 'quantum' is another company). T32 decides; blocked if bot protection is the only way in |
-| 1 | Two Sigma | quant_trading | custom |  | T28: listings on Avature: careers.twosigma.com/careers/OpenRoles, JobDetail/<slug>/<id> (robots allows /careers); same Avature adapter as Bloomberg (T30) |
 | 2 | BAE Systems | defense | custom |  | no known ATS signature on the careers pages; HTTP 403 https://www.baesystems.com/en/careers |
 | 2 | Confluent | database | custom |  | no known ATS signature on the careers pages |
 | 2 | DuckDB Labs | database | custom |  | no known ATS signature on the careers pages |
@@ -117,15 +115,15 @@
 | tier | company | status | ATS | identifiers | jobs |
 |---|---|---|---|---|---|
 | 1 | Apple | blocked | custom |  | — |
+| 1 | Bloomberg | blocked | custom |  | — |
 | 1 | Citadel | blocked | custom |  | — |
 | 1 | Citadel Securities | blocked | custom |  | — |
 | 1 | Google DeepMind | blocked | custom |  | — |
-| 1 | Bloomberg | custom_needed | custom |  | — |
+| 1 | Two Sigma | blocked | custom |  | — |
 | 1 | CedarDB | custom_needed | custom |  | — |
 | 1 | D. E. Shaw | custom_needed | custom |  | — |
 | 1 | Meta | custom_needed | custom |  | — |
 | 1 | Quantum Systems | custom_needed | custom |  | — |
-| 1 | Two Sigma | custom_needed | custom |  | — |
 | 1 | Google | failed | — |  | — |
 | 1 | Amazon / AWS | verified | amazon | countries=['GBR', 'DEU', 'FRA', 'ESP', 'ITA', 'NLD', 'POL', 'IRL', 'LUX', 'BEL', 'SWE', 'AUT', 'CHE', 'CZE', 'DNK', 'FIN', 'NOR', 'PRT', 'ROU', 'HUN', 'GRC', 'BGR', 'SVK', 'SVN', 'HRV', 'EST', 'LVA', 'LTU'] | — |
 | 1 | Anduril | verified | greenhouse | board_token=andurilindustries | 2602 |

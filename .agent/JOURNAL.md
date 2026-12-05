@@ -367,3 +367,14 @@ GitHub when the loop was created: T01 handles both.
 - Amazon terms: amazon.jobs links no conditions of its own (/conditions-of-use 404); its legal page redirects to
   atoz.amazon, whose Conditions of Use ban robots but are scoped to atoz.amazon / atoz.amazon.work, so Amazon proceeds.
   Flag for the owner in T34 FINAL_REPORT. docs/ats_report.md regenerated (tier 1 29/40, tier 1+2 74/104). Suite green.
+
+## 2026-12-05T17:05Z T30
+- NVIDIA: already resolved by T28 (Eightfold jobs.nvidia.com), nothing to do.
+- Bloomberg BLOCKED: bloomberg.avature.net/careers footer links bloomberg.com/notices/tos, which bans any "scraper,"
+  "robot," "bot," "spider," "data mining" ... "to access, acquire, copy, or monitor any portion of the Service"
+  (Service = "this Web site"). Same rule as Apple in T29. (Avature RSS /careers/SearchJobs/feed/ exists but caps at 20 items.)
+- Two Sigma (T28 planned it on the same Avature adapter) BLOCKED too: careers.twosigma.com footer links
+  twosigma.com/legal-disclosures: "You may not use any data mining, robots or similar data gathering ... to access,
+  acquire, copy or monitor any portion of the Site". No Avature adapter written (no remaining user).
+- Registry (gitignored, local): both status blocked + locked, quotes in notes. docs/tier1_recheck.md + docs/ats_report.md
+  updated (custom_needed 48 -> 46, blocked 4 -> 6). No code changed; suite run green. FINAL_REPORT (T34): list both.

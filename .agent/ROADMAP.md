@@ -305,7 +305,10 @@ the quote and move on.
     (e.g. the search API the careers page calls), Europe filtering server-side where the
     API allows (country/location params), early-career terms where it supports search,
     request budget per run like Workday, fixtures + tests, registry verified + locked.
-- [ ] T30 Dedicated adapters: NVIDIA (if T28 didn't resolve it), Bloomberg
+- [x] T30 Dedicated adapters: NVIDIA (if T28 didn't resolve it), Bloomberg
+  - Done 2026-12-05, no code: NVIDIA was resolved in T28 (Eightfold). Bloomberg and Two Sigma (same Avature
+    adapter) BLOCKED: their careers footers link site terms that ban robots/scrapers/data mining (quotes in
+    docs/tier1_recheck.md). Registry blocked + locked (local). Tier 1 still 29/40; custom_needed 48 -> 46.
   - Same requirements as T29.
 - [ ] T31 Dedicated adapters: Rheinmetall, KNDS Deutschland
   - Same requirements as T29. KNDS Deutschland must cover the German entities (today only
