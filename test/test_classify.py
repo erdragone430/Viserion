@@ -106,6 +106,11 @@ LOCATIONS = [
     ("North Wales, United States", (None, None)), ("Toronto, Ontario, Canada", (None, None)),
     ("New York, NY", (None, None)), ("Singapore", (None, None)),
     ("Multiple locations", (None, None)), ("Remote", (None, None)), ("", (None, None)),
+    # US state codes that are also European ISO codes
+    ("Wilmington, DE", (None, None)), ("Newark, DE", (None, None)), ("Reston, VA", (None, None)),
+    ("Baltimore, MD", (None, None)), ("Helena, MT", (None, None)), ("Huntsville, AL", (None, None)),
+    ("Munich, DE", ("DE", "Munich")), ("Erlangen, DE", ("DE", "Erlangen")), ("Milan, IT", ("IT", "Milan")),
+    ("Birmingham, United Kingdom", ("GB", "Birmingham")),
 ]
 
 

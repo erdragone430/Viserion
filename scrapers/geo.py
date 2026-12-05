@@ -65,6 +65,18 @@ _CITY_NAMES = {  # "_" = space in a multi-word name
 CITIES: dict[str, str] = {name.replace("_", " "): iso for iso, names in _CITY_NAMES.items() for name in names.split()}
 
 _NOT_EUROPE = re.compile(r"\b(united states|usa|u\.s\.|us|canada|ontario|australia|india|singapore|china|japan)\b", re.I)
+# US state codes that are also European ISO-2 codes (AL Albania/Alabama, DE, MD, ME, MT, VA), and US
+# places that commonly appear in postings with them. "Wilmington, DE" is Delaware, not Germany.
+_US_STATE_CLASH = {
+    "AL": "huntsville birmingham montgomery mobile",
+    "DE": "wilmington newark dover middletown delaware",
+    "MD": "baltimore bethesda columbia rockville annapolis gaithersburg germantown silver_spring fort_meade",
+    "ME": "portland augusta bangor",
+    "MT": "helena billings bozeman missoula",
+    "VA": "richmond arlington reston mclean herndon alexandria norfolk chantilly fairfax falls_church virginia_beach",
+}
+_US_PLACES = {code: {n.replace("_", " ") for n in names.split()} for code, names in _US_STATE_CLASH.items()}
+
 _NOT_CITY = re.compile(r"^(remote|hybrid|\d+ locations|multiple locations|europe|emea)$", re.I)
 
 
@@ -76,9 +88,8 @@ def _city_iso(seg: str) -> str | None:
 def locate(text: str | None) -> tuple[str | None, str | None]:
     """(ISO-2, city) for one raw posting location, or (None, None) if it isn't recognisably European.
 
-    ponytail: a trailing 2-letter segment is read as a country code, so a US state that is also
-    a European code ("Wilmington, DE", "Helena, MT") lands in Europe; adapters that know the
-    country should put the full name in the location if that ever matters.
+    A trailing 2-letter segment is read as a country code, except after a known US place for the
+    state codes that clash with European ones (_US_STATE_CLASH: "Wilmington, DE", "Reston, VA").
     """
     segs = [s.strip() for s in re.split(r",|;|\s[-–|/]\s|[()]", text or "") if s.strip()]
     if not segs:
@@ -87,7 +98,10 @@ def locate(text: str | None) -> tuple[str | None, str | None]:
     if iso and _NOT_EUROPE.fullmatch(segs[-1]) and not any(s.lower() in _NAME_TO_ISO for s in segs):
         return None, None  # a country name inside a place name: "North Wales, United States"
     if not iso and len(segs[-1]) == 2 and segs[-1].upper() in EUROPE:
-        iso = segs[-1].upper()
+        code = segs[-1].upper()
+        if len(segs) >= 2 and segs[-2].lower() in _US_PLACES.get(code, ()):
+            return None, None  # "Wilmington, DE", "Reston, VA": a US state, not a European country
+        iso = code
     if not iso:
         # city-only location; refuse when anything else hints at a non-European namesake ("Cambridge, MA")
         hit = next((_city_iso(s) for s in segs if _city_iso(s)), None)
