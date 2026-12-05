@@ -194,6 +194,22 @@ def demo() -> None:
     assert [classify(p)["country"] for p in ps] == ["DE", "GB", "FR"] and classify(ps[0])["city"] == "Ehningen"
     assert [classify(p)["seniority"] for p in ps[:2]] == ["working_student", "graduate"]
 
+    # Amazon jobs search: country codes + early-career terms, offset paging, dedup across terms, budget
+    amzn = ats.AmazonJobs("amazon", countries=["GBR", "CHE", "FRA"], search_texts=["student", "apprentice"])
+    ps, calls = run(amzn, load("amazon/page1.json"), load("amazon/page2.json"), load("amazon/page2.json"), page_size=2)
+    assert [(c[2]["base_query"], c[2]["offset"]) for c in calls] == [("student", 0), ("student", 2), ("apprentice", 0)]
+    assert calls[0][1] == "https://www.amazon.jobs/en/search.json" and amzn.region_prefiltered and not amzn.incomplete
+    assert calls[0][2]["normalized_country_code[]"] == ["GBR", "CHE", "FRA"] and calls[0][2]["result_limit"] == 2
+    assert [p.external_id for p in ps] == ["10619824", "10618812", "10610112"]
+    assert ps[0].locations == ["Zurich, Switzerland"] and ps[2].locations == ["London, England, GBR"]  # bad JSON -> fallback
+    assert ps[0].url == "https://www.amazon.jobs/en/jobs/10619824/junior-mechanical-engineer-rivr"
+    assert ps[0].posted_at.isoformat() == "2026-12-03T00:00:00+00:00" and ps[2].posted_at is None
+    assert ps[0].department == "Hardware Development" and ps[0].description.startswith("RIVR, an Amazon company")
+    assert [classify(p)["country"] for p in ps[:2]] == ["CH", "FR"]
+    amzn = ats.AmazonJobs("amazon", countries=["GBR"], search_texts=["a", "b"], request_budget=1)
+    ps, calls = run(amzn, load("amazon/page2.json"))
+    assert len(calls) == 1 and amzn.incomplete and len(ps) == 1
+
     # iCIMS Jibe: 1-based pages, primary + additional locations, canonical url (or /jobs/<id>)
     ps, calls = run(ats.Icims("acme", host="careers.example.com"), load("icims/page1.json"), load("icims/page2.json"),
                     page_size=2)
@@ -362,7 +378,7 @@ def demo() -> None:
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
                                  "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
                                  "talentbrew", "goldman", "bofa", "successfactors", "jobshop", "beesite",
-                                 "sgcareers"}
+                                 "sgcareers", "amazon"}
     print("ok")
 
 

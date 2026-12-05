@@ -1,13 +1,13 @@
-# ATS discovery report — 2026-12-05T14:48:47Z
+# ATS discovery report — 2026-12-05T14:57:34Z
 
 156 companies (+1 covered by another entry).
 
 | status | count |
 |---|---|
-| verified | 99 |
-| custom_needed | 50 |
+| verified | 100 |
+| custom_needed | 48 |
+| blocked | 4 |
 | failed | 4 |
-| blocked | 3 |
 
 | ATS (verified + unverified) | count |
 |---|---|
@@ -22,6 +22,7 @@
 | oracle | 2 |
 | jobshop | 1 |
 | teamtailor | 1 |
+| amazon | 1 |
 | talentbrew | 1 |
 | ibm | 1 |
 | recruitee | 1 |
@@ -32,14 +33,14 @@
 
 | tier | verified | unverified | custom_needed | failed | other |
 |---|---|---|---|---|---|
-| 1 | 28 | 0 | 8 | 1 | 3 |
+| 1 | 29 | 0 | 6 | 1 | 4 |
 | 2 | 45 | 0 | 18 | 1 | 0 |
 | 3 | 26 | 0 | 24 | 2 | 0 |
 
-- Tier 1: 28/40 verified with a built adapter (70%)
+- Tier 1: 29/40 verified with a built adapter (72%)
 - Tier 2: 45/64 verified with a built adapter (70%)
 - Tier 3: 26/52 verified with a built adapter (50%)
-- **Tier 1+2: 73/104 (70%)**
+- **Tier 1+2: 74/104 (71%)**
 
 ## Check: verified but tiny board (< 5 jobs) — may be a subsidiary / regional board, not the main one
 
@@ -53,8 +54,6 @@
 
 | tier | company | category | ATS | Munich scraper | notes |
 |---|---|---|---|---|---|
-| 1 | Amazon / AWS | software | custom | yes | T28: own JSON API www.amazon.jobs/en/search.json (Munich scraper uses it; country/location params); dedicated adapter T29 |
-| 1 | Apple | software | custom | yes | T28: own site jobs.apple.com (search per location slug, e.g. ?location=united-kingdom-GBR; JSON search API behind it); dedicated adapter T29 |
 | 1 | Bloomberg | exchange_fintech | custom |  | T28: listings on Avature: bloomberg.avature.net/careers/SearchJobs (robots allows /careers); dedicated Avature adapter T30 |
 | 1 | CedarDB | database | custom |  | T28: no job listings: 'Join the Team' is a mailto (contact@cedardb.com); watcher only (T33), https://cedardb.com/about/ |
 | 1 | D. E. Shaw | quant_trading | custom |  | T28: own Next.js site: deshaw.com/careers embeds every posting in __NEXT_DATA__ (regularJobs + internships, office per job; London 5 of 93); one request, dedicated adapter or watcher |
@@ -117,11 +116,10 @@
 
 | tier | company | status | ATS | identifiers | jobs |
 |---|---|---|---|---|---|
+| 1 | Apple | blocked | custom |  | — |
 | 1 | Citadel | blocked | custom |  | — |
 | 1 | Citadel Securities | blocked | custom |  | — |
 | 1 | Google DeepMind | blocked | custom |  | — |
-| 1 | Amazon / AWS | custom_needed | custom |  | — |
-| 1 | Apple | custom_needed | custom |  | — |
 | 1 | Bloomberg | custom_needed | custom |  | — |
 | 1 | CedarDB | custom_needed | custom |  | — |
 | 1 | D. E. Shaw | custom_needed | custom |  | — |
@@ -129,6 +127,7 @@
 | 1 | Quantum Systems | custom_needed | custom |  | — |
 | 1 | Two Sigma | custom_needed | custom |  | — |
 | 1 | Google | failed | — |  | — |
+| 1 | Amazon / AWS | verified | amazon | countries=['GBR', 'DEU', 'FRA', 'ESP', 'ITA', 'NLD', 'POL', 'IRL', 'LUX', 'BEL', 'SWE', 'AUT', 'CHE', 'CZE', 'DNK', 'FIN', 'NOR', 'PRT', 'ROU', 'HUN', 'GRC', 'BGR', 'SVK', 'SVN', 'HRV', 'EST', 'LVA', 'LTU'] | — |
 | 1 | Anduril | verified | greenhouse | board_token=andurilindustries | 2602 |
 | 1 | Anthropic | verified | greenhouse | board_token=anthropic | 654 |
 | 1 | Celonis | verified | greenhouse | board_token=celonis | 235 |

@@ -355,3 +355,15 @@ GitHub when the loop was created: T01 handles both.
   is behind Cloudflare (403/522) -> T32 likely blocked; CedarDB has no listings (mailto) -> T33 watcher on /about/.
 - Note: Eightfold robots.txt is "Disallow: / + Allow: /api/pcsx"; stdlib robotparser (first match) says no, Google longest
   match says yes - same as Microsoft (T11). Whole suite green (.venv/bin/python).
+
+## 2026-12-05T16:40Z T29
+- New ats.AmazonJobs ("amazon"): GET www.amazon.jobs/en/search.json, normalized_country_code[] (28 Europe ISO-3 codes;
+  country[] is ignored by the API) x search terms (EARLY_CAREER_QUERIES + apprentice, junior), 100/page, dedup by
+  id_icims, request_budget 25 -> incomplete. Not incremental: sort=recent is only roughly by date. Fixtures test/fixtures/amazon.
+- Live: 708 postings in 18 requests (21 s); europe_tech dry run (.agent/tmp/t29, seed, --company amazon) kept 600, all
+  European (DE 195, GB 123, IE 60 ...). Registry amazon verified + locked (gitignored, local).
+- Apple BLOCKED (decision per Stage F rule): jobs.apple.com links apple.com/uk/legal/terms/site.html which forbids any
+  "robot", "spider", "page-scrape" ... to access/copy/monitor the Site. Munich apple scraper untouched -> FINAL_REPORT item (T34).
+- Amazon terms: amazon.jobs links no conditions of its own (/conditions-of-use 404); its legal page redirects to
+  atoz.amazon, whose Conditions of Use ban robots but are scoped to atoz.amazon / atoz.amazon.work, so Amazon proceeds.
+  Flag for the owner in T34 FINAL_REPORT. docs/ats_report.md regenerated (tier 1 29/40, tier 1+2 74/104). Suite green.

@@ -297,7 +297,10 @@ the quote and move on.
     needs a dedicated adapter (what API was found), watcher only (no listing API, few
     seasonal programs), or blocked (robots/ToS quote). Update docs/ats_report.md counts.
 
-- [ ] T29 Dedicated adapters: Amazon, Apple
+- [x] T29 Dedicated adapters: Amazon, Apple
+  - Done 2026-12-05: ats.AmazonJobs ("amazon"): amazon.jobs search.json, 28 Europe ISO-3 countries server-side +
+    early-career terms, budget 25 (live 708 postings / 18 requests, 600 kept). Apple BLOCKED: apple.com site terms
+    prohibit robots/page-scrape (quote in docs/tier1_recheck.md). Tier 1 29/40, tier 1+2 74/104 (71%).
   - Skip any already resolved by T28. Use the site's own JSON endpoint found in T28
     (e.g. the search API the careers page calls), Europe filtering server-side where the
     API allows (country/location params), early-career terms where it supports search,

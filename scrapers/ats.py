@@ -658,6 +658,85 @@ class IbmCareers(AtsAdapter):
         return out
 
 
+class AmazonJobs(AtsAdapter):
+    """ids: countries (ISO-3 codes, e.g. ["GBR", "DEU"]), search_texts (optional, default
+    EARLY_CAREER_QUERIES + apprentice/junior), request_budget (optional, default 25).
+
+    Amazon's own careers search (robots.txt only disallows /internal; the Munich amazon scraper
+    uses the same endpoint by lat/long). Verified 2026-12-05:
+    GET https://www.amazon.jobs/en/search.json?normalized_country_code[]=GBR&...&base_query=intern
+        &result_limit=100&offset=0&sort=recent
+    -> {hits, jobs[{id_icims, id, title, job_path, posted_date "December  5, 2026", locations [JSON
+    strings {normalizedCityName, normalizedCountryName, type ONSITE/...}], normalized_location,
+    job_category, description_short}]}. 28 Europe countries: 2747 postings, mostly operations,
+    so it searches early-career terms like Workday (intern 252, graduate 288, internship 379, ...).
+    sort=recent is only roughly by date (Dec 3, Dec 4, Dec 3 ...), so no incremental early stop.
+    """
+    ats = "amazon"
+    page_size = 100
+    request_budget = 25
+    URL = "https://www.amazon.jobs/en/search.json"
+    QUERIES = EARLY_CAREER_QUERIES + ("apprentice", "junior")
+
+    @property
+    def region_prefiltered(self) -> bool:
+        return bool(self.ids.get("countries"))
+
+    def fetch_raw(self) -> Any:
+        budget = int(self.ids.get("request_budget", self.request_budget))
+        jobs: dict[str, dict] = {}
+        requests_made = 0
+        for term in self.ids.get("search_texts") or self.QUERIES:
+            offset = 0
+            while True:
+                if requests_made >= budget:
+                    self.incomplete = True
+                    logger.warning("amazon/%s: request budget %d used up, listing incomplete", self.company, budget)
+                    return list(jobs.values())
+                requests_made += 1
+                try:
+                    data = self._json("GET", self.URL, params={
+                        "normalized_country_code[]": self.ids.get("countries") or [], "base_query": term,
+                        "result_limit": self.page_size, "offset": offset, "sort": "recent"})
+                except Exception as exc:
+                    self._partial(exc, len(jobs))
+                    return list(jobs.values())
+                batch = data.get("jobs") or []
+                for j in batch:
+                    jobs.setdefault(str(j.get("id_icims") or j.get("id")), j)
+                offset += len(batch)
+                if len(batch) < self.page_size or offset >= (data.get("hits") or 0):
+                    break
+        return list(jobs.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for j in raw:
+            locs = []
+            for loc in j.get("locations") or []:
+                try:
+                    loc = json.loads(loc) if isinstance(loc, str) else loc
+                except ValueError:
+                    continue
+                locs.append(", ".join(filter(None, (loc.get("normalizedCityName"), loc.get("normalizedCountryName")))))
+            date = re.sub(r"\s+", " ", j.get("posted_date") or "")
+            try:
+                posted = datetime.strptime(date, "%B %d, %Y").replace(tzinfo=timezone.utc)
+            except ValueError:
+                posted = None
+            path = j.get("job_path")
+            out.append(self._posting(
+                external_id=str(j.get("id_icims") or j["id"]),
+                title=(j.get("title") or "").strip(),
+                locations=locs or [j.get("normalized_location") or j.get("location")],
+                url=f"https://www.amazon.jobs{path}" if path else None,
+                department=j.get("job_category") or None,
+                posted_at=posted,
+                description=_text(j.get("description_short"))[:2000] or None,
+            ))
+        return out
+
+
 def _text(html_fragment: str | None) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", html_fragment or ""))).strip()
 
@@ -1131,4 +1210,5 @@ class SgCareers(AtsAdapter):
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
     Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop, Beesite, SgCareers,
+    AmazonJobs,
 )}

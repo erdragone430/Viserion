@@ -1,0 +1,35 @@
+{
+ "hits": 3,
+ "jobs": [
+  {
+   "id": "4e7fe12f-b03e-4ae4-bf63-ee982b8199d0",
+   "id_icims": "10619824",
+   "title": "Junior Mechanical Engineer, RIVR",
+   "job_path": "/en/jobs/10619824/junior-mechanical-engineer-rivr",
+   "posted_date": "December  3, 2026",
+   "locations": [
+    "{\"normalizedStateName\":\"Zurich\",\"normalizedCountryCode\":\"CHE\",\"city\":\"Zurich\",\"countryIso3a\":\"CHE\",\"countryIso2a\":\"CH\",\"locationNonStemming\":\"Switzerland, ZH, Zurich\",\"coordinates\":\"47.37918,8.54236\",\"normalizedCountyName\":\"Zurich\",\"type\":\"ONSITE\",\"normalizedCountryName\":\"Switzerland\",\"normalizedLocation\":\"Zurich, Zurich, CHE\",\"location\":\"CH, ZH, Zurich\",\"region\":\"ZH\",\"buildingCodeList\":[\"ZRH60\"],\"normalizedCityName\":\"Zurich\"}"
+   ],
+   "normalized_location": "Zurich, Zurich, CHE",
+   "location": "CH, ZH, Zurich",
+   "job_category": "Hardware Development",
+   "description_short": "RIVR, an Amazon company, is building Physical AI by deploying autonomous robots for real-world doorstep delivery. Operating daily in diverse urban environments, RIVR's robots continuously learn from a",
+   "country_code": "CHE"
+  },
+  {
+   "id": "0a89ad52-18b2-43e3-9059-0385eac797e3",
+   "id_icims": "10618812",
+   "title": "General Marketing Manager Working Student (12 month, part-time)",
+   "job_path": "/en/jobs/10618812/general-marketing-manager-working-student-12-month-part-time",
+   "posted_date": "December  2, 2026",
+   "locations": [
+    "{\"normalizedStateName\":\"Ile-de-France\",\"normalizedCountryCode\":\"FRA\",\"city\":\"Clichy\",\"countryIso3a\":\"FRA\",\"countryIso2a\":\"FR\",\"locationNonStemming\":\"France, Clichy\",\"coordinates\":\"48.90015,2.30648\",\"normalizedCountyName\":\"Hauts-de-Seine\",\"type\":\"ONSITE\",\"normalizedCountryName\":\"France\",\"normalizedLocation\":\"Clichy, Ile-de-France, FRA\",\"location\":\"FR, Clichy\",\"region\":\"\",\"buildingCodeList\":[\"CDG10\"],\"normalizedCityName\":\"Clichy\"}"
+   ],
+   "normalized_location": "Clichy, Ile-de-France, FRA",
+   "location": "FR, Clichy",
+   "job_category": "Marketing & PR",
+   "description_short": "Veuillez noter qu'il s'agit d'un poste d'étudiant salarié. Vous devrez être disponible pour un contrat à temps partiel (20 h/semaine) d'une durée de 12 mois et être inscrit(e) dans un établissement d'",
+   "country_code": "FRA"
+  }
+ ]
+}
