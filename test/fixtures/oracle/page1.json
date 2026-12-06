@@ -1,0 +1,33 @@
+{
+ "items": [
+  {
+   "TotalJobsCount": 3,
+   "Offset": 0,
+   "Limit": 2,
+   "requisitionList": [
+    {
+     "Id": "210623214",
+     "Title": "U.S. Private Bank – Private Banker – Vice President or Executive Director",
+     "PostedDate": "2026-12-02",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Client Advisory",
+     "PrimaryLocation": "Chicago, IL, United States",
+     "WorkplaceType": "",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210640410",
+     "Title": "Senior Home Lending Advisor - St. Clair Shores MI",
+     "PostedDate": "2026-11-30",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Originations",
+     "PrimaryLocation": "Saint Clair Shores, MI, United States",
+     "WorkplaceType": "",
+     "secondaryLocations": []
+    }
+   ]
+  }
+ ],
+ "count": 1,
+ "hasMore": false
+}

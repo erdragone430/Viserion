@@ -26,3 +26,9 @@ data
 
 #LOGS
 logs/
+#DISCOVERY OUTPUT
+scripts/out/
+
+#AUTONOMOUS LOOP (scratch DB, lock, stop flag; logs/ is already ignored)
+.agent/tmp/
+.agent/STOP

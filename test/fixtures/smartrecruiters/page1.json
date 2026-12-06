@@ -1,0 +1,56 @@
+{
+ "offset": 0,
+ "limit": 2,
+ "totalFound": 3,
+ "content": [
+  {
+   "id": "744000165020945",
+   "name": "Senior Software Engineer - Fraud Handling",
+   "refNumber": "R8849",
+   "releasedDate": "2026-12-03T12:10:13.684Z",
+   "location": {
+    "city": "Budapest",
+    "country": "hu",
+    "address": "Váci út, 80",
+    "postalCode": "1133",
+    "remote": false,
+    "hybrid": true,
+    "hybridDescription": "2-3 days in the office",
+    "fullLocation": "Budapest, , Hungary"
+   },
+   "department": {},
+   "function": {
+    "id": "engineering",
+    "label": "Engineering"
+   },
+   "experienceLevel": {
+    "id": "mid_senior_level",
+    "label": "Mid-Senior Level"
+   }
+  },
+  {
+   "id": "744000165011219",
+   "name": "FinCrime Quality Senior Specialist",
+   "refNumber": "R11969",
+   "releasedDate": "2026-12-03T11:12:52.101Z",
+   "location": {
+    "city": "Tallinn",
+    "country": "ee",
+    "address": "Kopli tn 68a",
+    "postalCode": "10412",
+    "remote": false,
+    "hybrid": true,
+    "fullLocation": "Tallinn, , Estonia"
+   },
+   "department": {},
+   "function": {
+    "id": "quality_assurance",
+    "label": "Quality Assurance"
+   },
+   "experienceLevel": {
+    "id": "mid_senior_level",
+    "label": "Mid-Senior Level"
+   }
+  }
+ ]
+}

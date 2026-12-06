@@ -1,0 +1,63 @@
+{
+ "id": 6991,
+ "type": "search",
+ "elements": {
+  "filter": [
+   {
+    "name": "entryLevel",
+    "items": [
+     {
+      "id": "Berufserfahrene",
+      "count": 1047
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "id": "1183157_en",
+    "url": "/en/job/praktikant___werkstudent_im_vertrieb__m_w_d_/1183157",
+    "date": "2026-10-06T00:00:00+02:00",
+    "title": "Praktikant / Werkstudent im Vertrieb (m/w/d)",
+    "content": "Neckarsulm, Rheinmetall, Invent GmbH, Vertrieb, Werkstudent, Praktikant DE19235 Rheinmetall Invent GmbH Unternehmensbereich Automotive Finanzen Controlling und Accounting Werkstudententtigkeit",
+    "companyName": "Rheinmetall Invent GmbH",
+    "occupationalArea": "Finanzen Controlling und Accounting",
+    "entryLevel": "Werkstudententtigkeit",
+    "countries": [
+     [
+      "Germany"
+     ]
+    ],
+    "cities": [
+     [
+      "Neckarsulm",
+      "Neuss - Werk Niederrhein"
+     ]
+    ]
+   },
+   {
+    "id": "1226528_en",
+    "url": "/en/job/praktikant___werkstudent_produktionsplanung__m_w_d_/1226528",
+    "date": "2026-11-20T00:00:00+01:00",
+    "title": "Praktikant / Werkstudent Produktionsplanung (m/w/d) ",
+    "content": "Produktion, Fertigung, Manufacturing, Produktionsmitarbeiter, Maschinenbediener, Montage, Mechaniker, Industriemechaniker, Mechatroniker, Elektroniker, Zerspanungsmechaniker, CNC, Schweißer, Lackierer",
+    "companyName": "Rheinmetall Air Defence AG",
+    "occupationalArea": "Produktion und Fertigung",
+    "entryLevel": "Werkstudententtigkeit",
+    "countries": [
+     [
+      "Switzerland"
+     ]
+    ],
+    "cities": [
+     [
+      "Zürich"
+     ]
+    ]
+   }
+  ],
+  "pages": 2,
+  "hits": 4,
+  "category": "job"
+ }
+}

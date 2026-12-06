@@ -1,0 +1,38 @@
+{
+ "status": 200,
+ "data": {
+  "count": 3,
+  "positions": [
+   {
+    "id": 1970393557106762,
+    "name": "Cambridge Research Intern - Distributed AI systems for agentic workflows",
+    "locations": [
+     "United Kingdom, Cambridgeshire, Cambridge"
+    ],
+    "standardizedLocations": [
+     "Cambridge, England, GB"
+    ],
+    "postedTs": 1795799103,
+    "department": "Research Sciences",
+    "workLocationOption": "onsite",
+    "atsJobId": "200069062",
+    "positionUrl": "/careers/job/1970393557106762"
+   },
+   {
+    "id": 1970393557075448,
+    "name": "Research Intern - Machine Learning for Biology and Healthcare",
+    "locations": [
+     "United Kingdom, Cambridgeshire, Cambridge"
+    ],
+    "standardizedLocations": [
+     "Cambridge, England, GB"
+    ],
+    "postedTs": 1795091686,
+    "department": "Research Sciences",
+    "workLocationOption": "onsite",
+    "atsJobId": "200067914",
+    "positionUrl": "/careers/job/1970393557075448"
+   }
+  ]
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "id": 6991,
+ "type": "search",
+ "elements": {
+  "filter": [
+   {
+    "name": "entryLevel",
+    "items": [
+     {
+      "id": "Berufserfahrene",
+      "count": 1047
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "id": "987899_en",
+    "url": "/en/job/rechtsreferendar_legal__m_w_d_/987899",
+    "date": "2026-03-02T00:00:00+01:00",
+    "title": "Rechtsreferendar Legal (m/w/d)",
+    "content": " DE17616 Rheinmetall AG Holding  Sonstige Compliance Recht und Auditing Praktikum",
+    "companyName": "Rheinmetall AG",
+    "occupationalArea": "Compliance Recht und Auditing",
+    "entryLevel": "Praktikum",
+    "countries": [
+     [
+      "Germany"
+     ]
+    ],
+    "cities": [
+     [
+      "Düsseldorf"
+     ]
+    ]
+   },
+   {
+    "id": "955760_en",
+    "url": "/en/job/praktikant___grafikdesigner__m_w_d_/955760",
+    "date": "2026-01-26T00:00:00+01:00",
+    "title": "Praktikant / Grafikdesigner (m/w/d)",
+    "content": "Design Thinking, User Centered Design, Usability, User Research, Persona, Usability Testing, Visuelle Konzepte, Wireframes, Prototyping, Grafikdesign, Icon Design, Layout, Videoschnitt, Video Editing ",
+    "companyName": "Rheinmetall Electronics GmbH",
+    "occupationalArea": "IT und Software",
+    "entryLevel": "Praktikum",
+    "countries": [
+     [
+      "Germany"
+     ]
+    ],
+    "cities": [
+     [
+      "Bremen"
+     ]
+    ]
+   }
+  ],
+  "pages": 2,
+  "hits": 4,
+  "category": "job"
+ }
+}

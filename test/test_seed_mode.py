@@ -4,9 +4,9 @@ from __future__ import annotations
 import os
 from unittest.mock import MagicMock, patch
 
-os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
-os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-token")
-os.environ.setdefault("TELEGRAM_CHAT_ID", "123")
+os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+os.environ["TELEGRAM_BOT_TOKEN"] = "test-token"
+os.environ["TELEGRAM_CHAT_ID"] = "123"
 
 from db.models import ScraperHealth
 from db.session import SessionLocal, init_db

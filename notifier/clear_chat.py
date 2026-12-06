@@ -1,6 +1,6 @@
-"""Manual CLI: delete every message this bot has sent to the chat.
+"""Manual CLI: delete every message this bot has sent to ONE feed's chat.
 
-Run with: python -m notifier.clear_chat
+Run with: python -m notifier.clear_chat [--feed munich|europe_tech]   (default: munich)
 
 Telegram's Bot API has no "clear chat" call - a bot can only delete
 messages it sent itself, and only within 48h of sending. Older messages
@@ -9,13 +9,17 @@ nothing more we can do about them.
 """
 from __future__ import annotations
 
+import argparse
 import logging
+import os
+import sys
 
 import requests
 from dotenv import load_dotenv
 
 load_dotenv()
 
+from config.feeds import FEEDS
 from db.models import SentTelegramMessage
 from db.session import SessionLocal, init_db
 from notifier.telegram import BOT_TOKEN
@@ -24,11 +28,25 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--feed", choices=FEEDS, default="munich")
+    args = parser.parse_args(argv)
+
+    chat_id = os.environ.get(FEEDS[args.feed]["chat_env"])
+    if not chat_id:
+        sys.exit(f"{FEEDS[args.feed]['chat_env']} is unset, nothing to clear for feed {args.feed!r}")
+    thread_id = (os.environ.get(FEEDS[args.feed]["thread_env"]) if FEEDS[args.feed]["thread_env"] else None) or None
+    # two feeds in one group are told apart by forum topic; same chat AND same topic can't be split safely
+    for f, c in FEEDS.items():
+        other_thread = (os.environ.get(c["thread_env"]) if c["thread_env"] else None) or None
+        if f != args.feed and os.environ.get(c["chat_env"]) == chat_id and other_thread == thread_id:
+            sys.exit(f"feed {args.feed!r} shares chat {chat_id} (same topic) with {f!r}; refusing to clear both")
+
     init_db()
     session = SessionLocal()
     try:
-        rows = session.query(SentTelegramMessage).all()
+        rows = session.query(SentTelegramMessage).filter_by(chat_id=str(chat_id), thread_id=thread_id).all()
         deleted = failed = 0
         for row in rows:
             resp = requests.post(

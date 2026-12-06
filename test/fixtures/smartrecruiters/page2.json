@@ -1,0 +1,31 @@
+{
+ "offset": 2,
+ "limit": 2,
+ "totalFound": 3,
+ "content": [
+  {
+   "id": "744000165011139",
+   "name": "FinCrime Quality Team Lead",
+   "refNumber": "R11967",
+   "releasedDate": "2026-12-03T11:12:27.463Z",
+   "location": {
+    "city": "Tallinn",
+    "country": "ee",
+    "address": "Kopli tn 68a",
+    "postalCode": "10412",
+    "remote": false,
+    "hybrid": true,
+    "fullLocation": "Tallinn, , Estonia"
+   },
+   "department": {},
+   "function": {
+    "id": "quality_assurance",
+    "label": "Quality Assurance"
+   },
+   "experienceLevel": {
+    "id": "mid_senior_level",
+    "label": "Mid-Senior Level"
+   }
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Optional
 
@@ -17,6 +17,11 @@ class JobPosting:
     url: Optional[str]
     department: Optional[str] = None
     posted_at: Optional[datetime] = None
+    # --- filled by the Europe feed's ATS adapters; Munich scrapers leave them at the defaults
+    ats: Optional[str] = None
+    locations: list[str] = field(default_factory=list)  # every raw location of a multi-location posting
+    remote: Optional[bool] = None  # only when the source states it (workplaceType etc.)
+    description: Optional[str] = None  # plain-text snippet, only when the listing returns it for free
 
 
 class BaseScraper(ABC):

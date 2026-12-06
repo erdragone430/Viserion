@@ -1,0 +1,23 @@
+{
+ "items": [
+  {
+   "TotalJobsCount": 3,
+   "Offset": 0,
+   "Limit": 2,
+   "requisitionList": [
+    {
+     "Id": "210719530",
+     "Title": "Senior Home Lending Advisor - Green Bay WI",
+     "PostedDate": "2026-11-30",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Originations",
+     "PrimaryLocation": "Green Bay, WI, United States",
+     "WorkplaceType": "",
+     "secondaryLocations": []
+    }
+   ]
+  }
+ ],
+ "count": 1,
+ "hasMore": false
+}

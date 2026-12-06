@@ -22,3 +22,13 @@ jobs:
         run: |
           python -m test.test_clear_chat
           python -m test.test_seed_mode
+          python -m test.test_feeds
+          python -m test.test_migration
+          python -m test.test_notifier
+          python -m test.test_http
+          python -m test.test_ats_adapters
+          python -m test.test_discover
+          python -m test.test_classify
+          python -m test.test_europe_feed
+          python -m test.test_dashboard
+          python -m test.test_watch
