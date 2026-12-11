@@ -36,7 +36,7 @@ from xml.etree import ElementTree
 
 from .base import BaseScraper, JobPosting
 from .classify import seniority
-from .geo import europe_country
+from .geo import europe_country, locate
 from .http import session
 
 logger = logging.getLogger(__name__)
@@ -407,13 +407,16 @@ class OracleRecruiting(AtsAdapter):
 
 
 class Eightfold(AtsAdapter):
-    """ids: host, domain, locations (list of location queries), query (optional).
+    """ids: host, domain, locations (list of location queries), query (optional), api (optional "apply_v2").
 
     The "pcsx" API the Munich Microsoft/Infineon scrapers use is Eightfold's candidate search.
     Verified 2026-12-03: GET https://{host}/api/pcsx/search?domain=&query=&location=&start=
     -> data{count, positions[{id, atsJobId, name, standardizedLocations, postedTs,
     department, workLocationOption, positionUrl}]}, server-set 10/page (Microsoft UK+intern: 4).
     One location query per call, merged by id.
+    api "apply_v2" (2026-12-11, HSBC: pcsx answers 403 "PCSX is not enabled"; robots.txt allows /api/apply):
+    GET https://{host}/api/apply/v2/jobs?domain=&query=&location=&start=&num=10 -> {count, positions[{id,
+    ats_job_id, name, locations, t_create, department, work_location_option, canonicalPositionUrl}]}.
     """
     ats = "eightfold"
 
@@ -422,15 +425,17 @@ class Eightfold(AtsAdapter):
         return bool(self.ids.get("locations"))
 
     def fetch_raw(self) -> Any:
-        url = f"https://{self.ids['host']}/api/pcsx/search"
+        v2 = self.ids.get("api") == "apply_v2"
+        url = f"https://{self.ids['host']}/api/{'apply/v2/jobs' if v2 else 'pcsx/search'}"
         jobs: dict[Any, dict] = {}
         for location in self.ids.get("locations") or [""]:
             seen, page = 0, 0
             while not self._cap(page):
                 try:
-                    data = self._json("GET", url, params={
-                        "domain": self.ids["domain"], "query": self.ids.get("query", ""),
-                        "location": location, "start": seen}).get("data", {})
+                    params = {"domain": self.ids["domain"], "query": self.ids.get("query", ""),
+                              "location": location, "start": seen}
+                    data = self._json("GET", url, params={**params, "num": 10} if v2 else params)
+                    data = data if v2 else data.get("data", {})
                 except Exception as exc:
                     self._partial(exc, len(jobs))
                     break
@@ -446,11 +451,11 @@ class Eightfold(AtsAdapter):
     def parse(self, raw: Any) -> list[JobPosting]:
         out = []
         for j in raw:
-            path = j.get("positionUrl")
-            ts = j.get("postedTs")
-            option = (j.get("workLocationOption") or "").lower()
+            path = j.get("positionUrl") or j.get("canonicalPositionUrl")  # pcsx | apply_v2
+            ts = j.get("postedTs") or j.get("t_create")
+            option = (j.get("workLocationOption") or j.get("work_location_option") or "").lower()
             out.append(self._posting(
-                external_id=str(j.get("atsJobId") or j["id"]),
+                external_id=str(j.get("atsJobId") or j.get("ats_job_id") or j["id"]),
                 title=(j.get("name") or "").strip(),
                 locations=j.get("standardizedLocations") or j.get("locations") or [],
                 url=f"https://{self.ids['host']}{path}" if path and path.startswith("/") else path,
@@ -559,33 +564,48 @@ class Workable(AtsAdapter):
 
 
 class Teamtailor(AtsAdapter):
-    """ids: subdomain.
+    """ids: subdomain, or host for a career site on its own domain (careers.tekever.com, same /jobs.rss).
 
     Verified 2026-12-04 (robots.txt only disallows /app/, /messages/, /jobs/internal/ etc.):
-    GET https://{subdomain}.teamtailor.com/jobs.rss -> one unpaginated RSS 2.0 document (?page=2 returns
-    the same list; polestar 15 = the 15 job links of /jobs). item{title, description (HTML), pubDate
+    GET https://{subdomain}.teamtailor.com/jobs.rss -> RSS 2.0 (?page=2 returns the same list; polestar 15 = the
+    15 job links of /jobs). 2026-12-11: the feed stops at 100 items (careers.tekever.com: 125 jobs on /jobs);
+    ?offset=100 returns the rest, so it pages by offset until a page has < 100 items. item{title, description (HTML), pubDate
     (RFC 822), link, remoteStatus (none/onsite/hybrid/fully), guid (UUID),
     tt:locations/tt:location{tt:name, tt:city, tt:country (full name)}, tt:department}.
     """
     ats = "teamtailor"
+    page_size = 100  # the feed's fixed item limit
     NS = "{https://teamtailor.com/locations}"
 
     def fetch_raw(self) -> Any:
-        resp = session().get(f"https://{self.ids['subdomain']}.teamtailor.com/jobs.rss")
-        resp.raise_for_status()
-        return resp.content
+        host = self.ids.get("host") or f"{self.ids['subdomain']}.teamtailor.com"  # custom domain (careers.tekever.com)
+        docs, offset = [], 0
+        while not self._cap(len(docs)):
+            try:
+                resp = session().get(f"https://{host}/jobs.rss", params={"offset": offset} if offset else None)
+                resp.raise_for_status()
+            except Exception as exc:
+                self._partial(exc, len(docs))
+                break
+            docs.append(resp.content)
+            items = resp.content.count(b"<item>")
+            if items < self.page_size:
+                break
+            offset += items
+        return docs
 
     def parse(self, raw: Any) -> list[JobPosting]:
         t = self.NS
-        out = []
-        for item in ElementTree.fromstring(raw).iter("item"):
+        out = {}
+        items = [i for doc in (raw if isinstance(raw, list) else [raw]) for i in ElementTree.fromstring(doc).iter("item")]
+        for item in items:
             locations = [", ".join(filter(None, [(loc.findtext(f"{t}city") or "").strip(),
                                                  (loc.findtext(f"{t}country") or "").strip()]))
                          or loc.findtext(f"{t}name") or "" for loc in item.iter(f"{t}location")]
             status = (item.findtext("remoteStatus") or "").strip()
             text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", item.findtext("description") or ""))).strip()
             pub = item.findtext("pubDate")
-            out.append(self._posting(
+            out[item.findtext("guid").strip()] = self._posting(
                 external_id=item.findtext("guid").strip(),
                 title=(item.findtext("title") or "").strip(),
                 locations=locations,
@@ -594,8 +614,8 @@ class Teamtailor(AtsAdapter):
                 posted_at=parsedate_to_datetime(pub) if pub else None,
                 remote=(status == "fully") if status else None,
                 description=text[:2000] or None,
-            ))
-        return out
+            )
+        return list(out.values())
 
 
 class IbmCareers(AtsAdapter):
@@ -871,37 +891,56 @@ class Icims(AtsAdapter):
 
 
 class TalentBrew(AtsAdapter):
-    """ids: host, org_id, countries ({country name: GeoNames id}, as in the site's /location/ sitemap URLs).
+    """ids: host, org_id, countries ({country name: GeoNames id}, as in the site's /location/ sitemap URLs),
+    paths (optional: other listing paths from the sitemap, as listed there, e.g. the category page
+    "/en/category/information-technology-jobs/3167/32278592/1"), lang (optional URL prefix, "en").
 
     Radancy TalentBrew career sites. robots.txt disallows /search-jobs/ (the search and its AJAX), so this
-    walks the server-rendered country pages the sitemap lists instead:
-    GET https://{host}/location/{country-slug}-jobs/{org_id}/{geonames_id}/2/{page} (15 cards per page,
-    data-total-pages on the results section). Card: <a href="/job/..." data-job-id>title</a>,
-    <span class="location">City, Country | Multiple locations</span>, <span class="category">. No dates.
-    A job listed under several countries is merged; "Multiple locations" becomes the page's country.
+    walks the server-rendered listing pages the sitemap lists instead:
+    GET https://{host}[/{lang}]/location/{country-slug}-jobs/{org_id}/{geonames_id}/2/{page} (15-30 cards per
+    page, data-total-pages on the results section), and GET https://{host}{path}/{page} for `paths`.
+    Card: <a href="[/en]/job/..." data-job-id>title</a>, then an element whose class names the location
+    ("City, Country" | "Multiple locations") and optionally one naming the category. No dates.
+    A job listed on several pages is merged; "Multiple locations" becomes the page's country.
     Verified 2026-12-04 on careers.arm.com (org 33099; UK 102 jobs = 7 pages).
-    ponytail: countries are fixed in the registry; a country Arm starts hiring in is missed until added.
+    2026-12-11: careers.ing.com (org 2618, lang en, 13 European countries) and careers.munichre.com (org 3167,
+    category paths: its Germany listing is 97 pages, 1106 of them self-employed ERGO sales jobs, so the
+    category pages without that one are walked instead). Three card layouts, one parser.
+    ponytail: countries/paths are fixed in the registry; a new country or category is missed until added.
     """
     ats = "talentbrew"
-    region_prefiltered = True
-    CARD = re.compile(r'<a[^>]*href="(/job/[^"]+)"[^>]*data-job-id="(\d+)"[^>]*>(.*?)</a>(.*?)</li>', re.S)
+    ANCHOR = re.compile(r'<a\b[^>]*href="((?:/[a-z]{2}(?:-[a-z]{2})?)?/job/[^"]+)"[^>]*data-job-id="(\d+)"[^>]*>(.*?)</a>',
+                        re.S)
+    FIELD = r'class="[^"]*%s[^"]*"[^>]*>(.*?)</(?:span|li|div)>'
+
+    @property
+    def region_prefiltered(self) -> bool:  # country pages only; category pages span the world
+        return not self.ids.get("paths")
 
     def fetch_raw(self) -> Any:
         host, org = self.ids["host"], self.ids["org_id"]
+        prefix = f"/{self.ids['lang']}" if self.ids.get("lang") else ""
+        listings = [(f"{prefix}/location/{re.sub(r'[^a-z0-9]+', '-', c.lower()).strip('-')}-jobs/{org}/{geo}/2", c)
+                    for c, geo in (self.ids.get("countries") or {}).items()]
+        listings += [(path.rstrip("/"), None) for path in self.ids.get("paths") or []]
         pages, requests = [], 0
-        for country, geo_id in self.ids["countries"].items():
-            slug = re.sub(r"[^a-z0-9]+", "-", country.lower()).strip("-")
+        for path, country in listings:
             page, total = 1, 1
             while page <= total:
                 if self._cap(requests):
                     return pages
                 try:
-                    resp = session().get(f"https://{host}/location/{slug}-jobs/{org}/{geo_id}/2/{page}")
+                    resp = session().get(f"https://{host}{path}/{page}")
                     resp.raise_for_status()
                 except Exception as exc:
                     self._partial(exc, len(pages))
-                    break  # next country
+                    break  # next listing
                 requests += 1
+                current = re.search(r'data-current-page="(\d+)"', resp.text)
+                if current and int(current.group(1)) != page:
+                    self.incomplete = True
+                    logger.warning("talentbrew/%s: %s page %d served page %s", self.company, path, page, current.group(1))
+                    break
                 pages.append((country, resp.text))
                 m = re.search(r'data-total-pages="(\d+)"', resp.text)
                 total = int(m.group(1)) if m else 1
@@ -911,11 +950,17 @@ class TalentBrew(AtsAdapter):
     def parse(self, raw: Any) -> list[JobPosting]:
         jobs: dict[str, dict] = {}
         for country, page in raw:
-            for href, job_id, title, rest in self.CARD.findall(page):
-                loc = re.search(r'class="location">(.*?)</span>', rest, re.S)
-                cat = re.search(r'class="category">(.*?)</span>', rest, re.S)
+            cards = list(self.ANCHOR.finditer(page))
+            for i, card in enumerate(cards):
+                href, job_id, title = card.groups()
+                title = _text(title)
+                if not title:  # icon/button link to the same job
+                    continue
+                rest = page[card.end():cards[i + 1].start() if i + 1 < len(cards) else card.end() + 3000]
+                loc = re.search(self.FIELD % "location", rest, re.S)
+                cat = re.search(self.FIELD % "category", rest, re.S)
                 loc = _text(loc.group(1)) if loc else ""
-                job = jobs.setdefault(job_id, {"title": _text(title), "url": f"https://{self.ids['host']}{href}",
+                job = jobs.setdefault(job_id, {"title": title, "url": f"https://{self.ids['host']}{href}",
                                                "department": _text(cat.group(1)) if cat else None, "locations": []})
                 job["locations"].append(loc if loc and loc.lower() != "multiple locations" else country)
         return [self._posting(external_id=job_id, title=j["title"], locations=j["locations"], url=j["url"],
@@ -1173,7 +1218,9 @@ class JobShop(AtsAdapter):
 
 class Beesite(AtsAdapter):
     """ids: tenant (api-{tenant}.beesite.de), job_url (template with {id} for relative PositionURIs),
-    endpoints (default ["search", "graduatesearch"]).
+    endpoints (default ["search", "graduatesearch"]), api (optional base URL for a self-hosted API).
+    2026-12-11: Commerzbank runs the same API at https://api-jobs.commerzbank.com (no robots.txt; "search" only,
+    392 jobs, absolute PositionURIs).
 
     Deutsche Bank (careers.db.com) runs a Vue job module on the beesite (milch & zucker) API; no robots.txt
     on the API host (404 = allowed). Verified 2026-12-04:
@@ -1192,7 +1239,7 @@ class Beesite(AtsAdapter):
               "PositionLocation.CityName", "JobCategory.Name", "PublicationStartDate"]
 
     def fetch_raw(self) -> Any:
-        api = f"https://api-{self.ids['tenant']}.beesite.de"
+        api = self.ids.get("api") or f"https://api-{self.ids['tenant']}.beesite.de"
         lookup = self._json("GET", f"{api}/lookup/country/lang/2")
         countries = {str(c["id"]): c["label"] for c in lookup["lookup"]["items"]}
         items = []
@@ -1391,8 +1438,410 @@ class BaeJobsearch(AtsAdapter):
                 for url, slug, loc, title, snippet in raw]
 
 
+class RollsRoyceJobs(AtsAdapter):
+    """ids: none (careers.rolls-royce.com/en/jobs).
+
+    The careers site's Vue job list reads a Connect iD API (robots.txt on the API host: 404, the site's own
+    robots only blocks CMS paths). Verified 2026-12-11:
+    GET https://rollsroyceats-prod-api.connectid.cloud/auth/gettoken -> {token} (anonymous JWT, 1 h), then
+    POST /api/jobs?page=N&perPage=500 with {} and "Authorization: Bearer <token>" -> {jobs[{id, jobRequisitionId,
+    jobTitle, jobDescription (HTML), departmentDesc, postingDate, primaryCity, primaryCountry,
+    otherPostingLocations, seniorityDesc ("External - Early Careers", ...), jobTypeDesc, applyUrl (Workday)}],
+    meta{totalCount, totalPages}}: 692 jobs in 2 requests (rate limit header: 1000 per 15 min).
+    The seniority and job type go into the description ("Seniority: X; Type: Y") for the classifier.
+    """
+    ats = "rollsroyce"
+    API = "https://rollsroyceats-prod-api.connectid.cloud"
+    page_size = 500
+
+    def fetch_raw(self) -> Any:
+        headers = {"Origin": "https://careers.rolls-royce.com", "Referer": "https://careers.rolls-royce.com/"}
+        token = self._json("GET", f"{self.API}/auth/gettoken", headers=headers)["token"]
+        headers["Authorization"] = f"Bearer {token}"
+        jobs, page = [], 1
+        while not self._cap(page - 1):
+            try:
+                data = self._json("POST", f"{self.API}/api/jobs", params={"page": page, "perPage": self.page_size},
+                                  json={}, headers=headers)
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                break
+            jobs.extend(data.get("jobs") or [])
+            if page >= int((data.get("meta") or {}).get("totalPages") or 0):
+                break
+            page += 1
+        return jobs
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = {}
+        for j in raw:
+            others = j.get("otherPostingLocations") or []
+            others = others if isinstance(others, list) else [others]
+            facts = "; ".join(f"{k}: {j[f]}" for k, f in (("Seniority", "seniorityDesc"), ("Type", "jobTypeDesc")) if j.get(f))
+            text = _text(j.get("jobDescription"))
+            out[str(j["jobRequisitionId"])] = self._posting(
+                external_id=str(j["jobRequisitionId"]), title=(j.get("jobTitle") or "").strip(),
+                locations=[", ".join(filter(None, [j.get("primaryCity"), j.get("primaryCountry")]))]
+                + [o if isinstance(o, str) else ", ".join(filter(None, [o.get("city"), o.get("country")])) for o in others],
+                url=j.get("applyUrl"), department=j.get("departmentDesc") or None,
+                posted_at=_iso(j.get("postingDate")),
+                description=(f"{facts}\n" if facts else "") + text[:2000] or None)
+        return list(out.values())
+
+
+class HtmlList(AtsAdapter):
+    """ids: url, pattern, params (optional dict), page_param (optional), country (optional),
+    region_prefiltered (optional bool: every job on the board is in Europe, e.g. Zalando).
+
+    A careers page that renders every job server-side as a list, matched by `pattern` from the registry: a regex
+    (re.S) with named groups `url` (absolute or relative to `url`) and `title`, and optionally `id` (default: the
+    url), `location`, `department`. With `page_param`, pages 1, 2, ... are fetched until one adds no new job
+    (page_cap applies). `country` is appended to a location geo can't place (city-only cards on a board the
+    request already scoped to that country, e.g. Diehl's co[]=DE).
+    Verified 2026-12-11: aiven.io/careers/job (45, one page), new.diehl.com/career/en/vacancy/search-result
+    (htmx fragment, d=3 = Diehl Defence, p=1..28, 12 per page), jobs.zalando.com/en/jobs (?page=, 15 per page),
+    ducklabs.com/careers (3).
+    ponytail: one regex per site; a redesign breaks it loudly (0 jobs -> scraper failure, health alert).
+    """
+    ats = "html"
+
+    @property
+    def region_prefiltered(self) -> bool:
+        return bool(self.ids.get("region_prefiltered"))
+
+    def fetch_raw(self) -> Any:
+        rx = re.compile(self.ids["pattern"], re.S)
+        rows: dict[str, dict] = {}
+        page = 1
+        while not self._cap(page - 1):
+            params = dict(self.ids.get("params") or {})
+            if self.ids.get("page_param"):
+                params[self.ids["page_param"]] = page
+            try:
+                resp = session().get(self.ids["url"], params=params or None)
+                if page > 1 and resp.status_code == 404:  # past the last page (Diehl)
+                    break
+                resp.raise_for_status()
+            except Exception as exc:
+                self._partial(exc, len(rows))
+                break
+            before = len(rows)
+            for m in rx.finditer(resp.text):
+                row = {k: v for k, v in m.groupdict().items() if v is not None}
+                row["url"] = urllib.parse.urljoin(resp.url, html.unescape(row["url"]))
+                rows.setdefault(row.get("id") or row["url"], row)
+            if not self.ids.get("page_param") or len(rows) == before:
+                break
+            page += 1
+        if not rows:
+            raise ValueError(f"html/{self.company}: pattern matched nothing on {self.ids['url']}")
+        return list(rows.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        country = self.ids.get("country")
+        out = []
+        for r in raw:
+            loc = _text(r.get("location"))
+            if loc and country and not locate(loc)[0]:
+                loc = f"{loc}, {country}"
+            out.append(self._posting(external_id=r.get("id") or r["url"], title=_text(r["title"]), url=r["url"],
+                                     locations=[loc], department=_text(r.get("department")) or None))
+        return out
+
+
+class SitemapJobs(JobShop):
+    """ids: sitemap (URL), match (regex for job URLs in it; group 1 = the job id).
+
+    Career sites whose sitemap lists every open job and whose job pages carry a schema.org JobPosting
+    (parsed as in JobShop). One request per job page, 1 s apart (host gate). Verified 2026-12-11:
+    werkenbijabnamro.nl/sitemap.vacancy.xml (114 /vacature/<id>/ pages; robots allows them),
+    jobs.deel.com/klarna/sitemap.xml (91 /klarna/job-details/<uuid>/overview pages; robots asks for
+    per-org sitemaps, disallows /api/ and the application pages only).
+    """
+    ats = "sitemap"
+
+    def fetch_raw(self) -> Any:
+        resp = session().get(self.ids["sitemap"])
+        resp.raise_for_status()
+        rx = re.compile(self.ids["match"])
+        jobs = {}
+        for loc in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", resp.text):
+            m = rx.search(html.unescape(loc))
+            if m:
+                jobs.setdefault(m.group(1), {"url": html.unescape(loc), "title": ""})
+        fetched = 0
+        for job in jobs.values():
+            if self._cap(fetched):
+                self.incomplete = True
+                break
+            try:
+                page = session().get(job["url"])
+                page.raise_for_status()
+            except Exception as exc:
+                self._partial(exc, fetched)
+                continue
+            fetched += 1
+            job["ld"] = self._job_posting(page.text)
+            job["title"] = html.unescape((job["ld"] or {}).get("title") or "").strip()
+        return {k: v for k, v in jobs.items() if v.get("ld")}
+
+
+class Gem(AtsAdapter):
+    """ids: board (jobs.gem.com/<board>).
+
+    Verified 2026-12-11: GET https://api.gem.com/job_board/v0/{board}/job_posts/ -> a bare list, unpaginated,
+    Greenhouse-like rows {id, title, absolute_url, location{name}, departments[{name}], content (HTML),
+    first_published_at} (questdb-com: 3).
+    """
+    ats = "gem"
+
+    def fetch_raw(self) -> Any:
+        return self._json("GET", f"https://api.gem.com/job_board/v0/{self.ids['board']}/job_posts/")
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        return [self._posting(
+            external_id=str(j.get("id") or j["absolute_url"]), title=(j.get("title") or "").strip(),
+            locations=re.split(r";|\s\|\s", (j.get("location") or {}).get("name") or ""),
+            url=j.get("absolute_url"),
+            department=next((d.get("name") for d in j.get("departments") or [] if d.get("name")), None),
+            posted_at=_iso(j.get("first_published_at") or j.get("first_published")),
+            description=_text(j.get("content"))[:2000] or None,
+        ) for j in raw]
+
+
+class DeShawCareers(AtsAdapter):
+    """ids: none (www.deshaw.com/careers).
+
+    D. E. Shaw's own Next.js careers page embeds every posting in __NEXT_DATA__ (props.pageProps.regularJobs and
+    .internships: {id, displayName, office[{name}], header[], category[], data (jobUrl; a JSON string or an
+    object)}); robots.txt allows /careers. Verified 2026-12-11: 92 regular + 5 internships in one request; job
+    pages at /careers/job/<jobUrl>. Offices are city names (London) or "Worldwide"/"Off-site".
+    """
+    ats = "deshaw"
+    URL = "https://www.deshaw.com/careers"
+
+    def fetch_raw(self) -> Any:
+        resp = session().get(self.URL)
+        resp.raise_for_status()
+        props = json.loads(re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', resp.text, re.S).group(1))
+        props = props["props"]["pageProps"]
+        return (props.get("regularJobs") or []) + (props.get("internships") or [])
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = {}
+        for j in raw:
+            data = j.get("data") or {}
+            data = json.loads(data) if isinstance(data, str) else data
+            path = data.get("jobUrl")
+            out[str(j["id"])] = self._posting(
+                external_id=str(j["id"]), title=(j.get("displayName") or "").strip(),
+                locations=[o.get("name") for o in j.get("office") or []],
+                url=f"{self.URL}/job/{path}" if path else self.URL,
+                department=", ".join(j.get("category") or []) or None)
+        return list(out.values())
+
+
+class Phenom(AtsAdapter):
+    """ids: host, lang ("en_global"), site_country ("global"), job_path ("/global/en/job/"), countries (optional:
+    the site's country facet values to keep, server-side).
+
+    Phenom People career sites. robots.txt blocks tracking/apply/chatbot paths, not the search widget. Verified
+    2026-12-11 on careers.allianz.com: POST https://{host}/widgets {"ddoKey": "refineSearch", "lang", "country",
+    "siteType": "external", "from", "size" (100 accepted), "selected_fields": {"country": [...]}, ...} ->
+    refineSearch{totalHits, data{jobs[{jobId, title, multi_location_array[{cityCountry}], category, type,
+    employmentType, jobLevel, postedDate}], aggregations}}. Allianz: 1746 jobs, 1112 in its 21 European
+    countries = 12 requests. Job pages at {job_path}{jobId}. jobLevel/type go into the description for classify.
+    ponytail: countries fixed in the registry; a country with no jobs on the day it was set up is missed.
+    """
+    ats = "phenom"
+    page_size = 100
+    incremental = True  # sortBy "Most recent"
+
+    @property
+    def region_prefiltered(self) -> bool:
+        return bool(self.ids.get("countries"))
+
+    def fetch_raw(self) -> Any:
+        url = f"https://{self.ids['host']}/widgets"
+        headers = {"Origin": f"https://{self.ids['host']}", "Referer": f"https://{self.ids['host']}/"}
+        jobs: dict[str, dict] = {}
+        page = 0
+        while not self._cap(page):
+            body = {"ddoKey": "refineSearch", "lang": self.ids.get("lang", "en_global"), "deviceType": "desktop",
+                    "country": self.ids.get("site_country", "global"), "pageName": "search-results",
+                    "siteType": "external", "sortBy": "Most recent", "subsearch": "", "keywords": "", "global": True,
+                    "from": page * self.page_size, "size": self.page_size, "jobs": True, "counts": False,
+                    "all_fields": [], "clearAll": False, "jdsource": "facets", "isSliderEnable": False,
+                    "locationData": {},
+                    "selected_fields": {"country": self.ids["countries"]} if self.ids.get("countries") else {}}
+            try:
+                data = self._json("POST", url, json=body, headers=headers)["refineSearch"]
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                break
+            batch = (data.get("data") or {}).get("jobs") or []
+            for j in batch:
+                jobs.setdefault(str(j["jobId"]), j)
+            page += 1
+            if len(batch) < self.page_size or self._seen_before(batch) or page * self.page_size >= (data.get("totalHits") or 0):
+                break
+        return list(jobs.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        base = f"https://{self.ids['host']}{self.ids.get('job_path', '/global/en/job/')}"
+        out = []
+        for j in raw:
+            facts = "; ".join(f"{k}: {j[f]}" for k, f in (("Level", "jobLevel"), ("Type", "type"),
+                                                         ("Contract", "employmentType")) if j.get(f))
+            text = _text(j.get("descriptionTeaser"))
+            out.append(self._posting(
+                external_id=str(j["jobId"]), title=(j.get("title") or "").strip(),
+                locations=[loc.get("cityCountry") or loc.get("location") for loc in j.get("multi_location_array") or []]
+                or [", ".join(filter(None, [j.get("city"), j.get("country")]))],
+                url=f"{base}{j['jobId']}", department=j.get("category") or None,
+                posted_at=_iso((j.get("postedDate") or "").replace("+0000", "+00:00")),
+                description=(f"{facts}\n" if facts else "") + text[:2000] or None))
+        return out
+
+
+class Cornerstone(AtsAdapter):
+    """ids: corp (the "c=" value, e.g. "career-ohb"), site_id (careersite number in the URL).
+
+    Cornerstone OnDemand career sites. robots.txt: "Crawl-delay: 10" (registry host_limits keep 10 s on csod.com).
+    Verified 2026-12-11 (OHB, careersite 4; careersite 1 is an empty legacy site):
+    GET https://{corp}.csod.com/ux/ats/careersite/{site}/home?c={corp} embeds csod.context {token (anonymous JWT),
+    endpoints.cloud, cultureID, cultureName}; POST {cloud}rec-job-search/external/jobs (Bearer token)
+    {careerSiteId, careerSitePageId, pageNumber, pageSize (100 accepted), cultureId, ...} ->
+    data{totalCount, requisitions[{requisitionId, displayJobTitle, locations[{city, country (ISO-2)}],
+    postingEffectiveDate "dd/mm/yyyy" or "dd.mm.yyyy", externalDescription}]}: 267 jobs = 3 requests.
+    """
+    ats = "cornerstone"
+    page_size = 100
+
+    def fetch_raw(self) -> Any:
+        corp, site = self.ids["corp"], self.ids["site_id"]
+        page = session().get(f"https://{corp}.csod.com/ux/ats/careersite/{site}/home", params={"c": corp})
+        page.raise_for_status()
+        ctx = json.loads(re.search(r"csod\.context=(\{.*?\});", page.text, re.S).group(1))
+        jobs: dict[int, dict] = {}
+        number = 1
+        while not self._cap(number - 1):
+            body = {"careerSiteId": site, "careerSitePageId": site, "pageNumber": number, "pageSize": self.page_size,
+                    "cultureId": ctx.get("cultureID"), "cultureName": ctx.get("cultureName"), "searchText": "",
+                    "states": [], "countryCodes": [], "cities": [], "placeID": "", "radius": None,
+                    "postingsWithinDays": None, "customFieldCheckboxKeys": [], "customFieldDropdowns": [],
+                    "customFieldRadios": []}
+            try:
+                data = self._json("POST", f"{ctx['endpoints']['cloud']}rec-job-search/external/jobs", json=body,
+                                  headers={"Authorization": f"Bearer {ctx['token']}"})["data"]
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                break
+            batch = data.get("requisitions") or []
+            for j in batch:
+                jobs[j["requisitionId"]] = j
+            if len(batch) < self.page_size or len(jobs) >= int(data.get("totalCount") or 0):
+                break
+            number += 1
+        return list(jobs.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        corp, site = self.ids["corp"], self.ids["site_id"]
+        out = []
+        for j in raw:
+            try:
+                posted = datetime.strptime((j.get("postingEffectiveDate") or "").replace("/", "."), "%d.%m.%Y").replace(
+                    tzinfo=timezone.utc)  # day first: "11/12/2026" or "11.12.2026" on 11 Dec
+            except ValueError:
+                posted = None
+            out.append(self._posting(
+                external_id=str(j["requisitionId"]), title=(j.get("displayJobTitle") or "").strip(),
+                locations=[", ".join(filter(None, [loc.get("city"), loc.get("country")])) for loc in j.get("locations") or []],
+                url=f"https://{corp}.csod.com/ux/ats/careersite/{site}/home/requisition/{j['requisitionId']}?c={corp}",
+                posted_at=posted, description=_text(j.get("externalDescription"))[:2000] or None))
+        return out
+
+
+class BrassRing(AtsAdapter):
+    """ids: host ("jobs.ubs.com"), partner_id, links ([[site_id, link_id], ...]: the career site's own
+    "searchResults" link queries, e.g. professionals and students/graduates).
+
+    IBM Kenexa BrassRing "TGnewUI" sites (robots.txt on jobs.ubs.com: 404). Verified 2026-12-11 (UBS):
+    GET https://{host}/TGnewUI/Search/home/HomeWithPreLoad?partnerid=&siteid=&PageType=searchResults
+    &SearchType=linkquery&LinkID= renders the first 50 results into <input id="preLoadJSON"> plus a
+    __RequestVerificationToken; then POST /TgNewUI/Search/Ajax/ProcessSortAndShowMoreJobs (same session, header
+    RFT = that token) {partnerId, siteId, linkId, pageNumber, SortType "LastUpdated", encryptedSessionValue
+    (from preLoadJSON.SmartSearchJSONValue), ...} -> Jobs.Job[{Link, Questions[{QuestionName, Value}]}] with
+    reqid, jobtitle, formtext23 (country), department, formtext21 (job area), lastupdated "11-Dec-2026".
+    Every page incl. the first is fetched with that sort, so pages don't overlap. UBS: 577 + 46 = 14 requests.
+    """
+    ats = "brassring"
+    page_size = 50
+
+    def fetch_raw(self) -> Any:
+        host, partner = self.ids["host"], str(self.ids["partner_id"])
+        jobs: dict[str, dict] = {}
+        requests = 0
+        for site, link in self.ids["links"]:
+            listing = (f"https://{host}/TGnewUI/Search/home/HomeWithPreLoad?partnerid={partner}&siteid={site}"
+                       f"&PageType=searchResults&SearchType=linkquery&LinkID={link}")
+            try:
+                page = session().get(listing)
+                page.raise_for_status()
+                pre = json.loads(html.unescape(re.search(r'id="preLoadJSON" type="hidden" value="([^"]*)"', page.text).group(1)))
+                token = re.search(r'name="__RequestVerificationToken"[^>]*value="([^"]+)"', page.text).group(1)
+            except Exception as exc:
+                self._partial(exc, len(jobs))
+                continue
+            search = json.loads(pre["SmartSearchJSONValue"])
+            total, seen, number, rows = int(pre.get("TotalCount") or 0), set(), 1, 0
+            while rows < total and not self._cap(requests):
+                body = {"partnerId": partner, "siteId": str(site), "linkId": str(link), "keyword": "", "location": "",
+                        "keywordCustomSolrFields": search.get("KeywordCustomSolrFields"),
+                        "locationCustomSolrFields": search.get("LocationCustomSolrFields"), "Latitude": 0,
+                        "Longitude": 0, "facetfilterfields": {"Facet": []},
+                        "powersearchoptions": {"PowerSearchOption": []}, "SortType": "LastUpdated",
+                        "pageNumber": number, "encryptedSessionValue": search.get("EncryptedSessionValue")}
+                try:
+                    data = self._json("POST", f"https://{host}/TgNewUI/Search/Ajax/ProcessSortAndShowMoreJobs",
+                                      json=body, headers={"RFT": token, "X-Requested-With": "XMLHttpRequest",
+                                                          "Referer": listing})
+                except Exception as exc:
+                    self._partial(exc, len(jobs))
+                    break
+                requests += 1
+                batch = (data.get("Jobs") or {}).get("Job") or []
+                for j in batch:
+                    q = {x.get("QuestionName"): (x.get("Value") or "").strip() for x in j.get("Questions") or []}
+                    seen.add(q.get("reqid"))
+                    rows += 1
+                    jobs.setdefault(q.get("reqid"), {**q, "link": j.get("Link")})
+                if not batch:
+                    break
+                number += 1
+            if rows < total:  # rows, not unique reqids: a req posted in two languages comes back twice
+                self.incomplete = True
+                logger.warning("brassring/%s: site %s listed %d jobs, got %d", self.company, site, total, rows)
+        return list(jobs.values())
+
+    def parse(self, raw: Any) -> list[JobPosting]:
+        out = []
+        for j in raw:
+            try:
+                posted = datetime.strptime(j.get("lastupdated") or "", "%d-%b-%Y").replace(tzinfo=timezone.utc)
+            except ValueError:
+                posted = None
+            out.append(self._posting(
+                external_id=j["reqid"], title=html.unescape(j.get("jobtitle") or "").strip(),
+                locations=[j.get("formtext23")], url=j.get("link"),
+                department=j.get("formtext21") or j.get("department") or None, posted_at=posted,
+                description=_text(j.get("jobdescription"))[:2000] or None))
+        return out
+
+
 ADAPTERS: dict[str, type[AtsAdapter]] = {cls.ats: cls for cls in (
     Greenhouse, Lever, Ashby, SmartRecruiters, Workday, OracleRecruiting, Eightfold, Recruitee, Personio, Workable,
     Teamtailor, IbmCareers, Icims, TalentBrew, GoldmanHigher, BofaCareers, SuccessFactors, JobShop, Beesite, SgCareers,
-    AmazonJobs, RheinmetallJobs, SaabCareers, BaeJobsearch,
+    AmazonJobs, RheinmetallJobs, SaabCareers, BaeJobsearch, RollsRoyceJobs,
+    HtmlList, SitemapJobs, Gem, DeShawCareers, Phenom, Cornerstone, BrassRing,
 )}

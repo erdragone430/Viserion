@@ -442,3 +442,21 @@ GitHub when the loop was created: T01 handles both.
 - docs/FINAL_REPORT.md: coverage table (tier 1/2/3, 1+2, defence; watcher column), T34 verification, notify before/after
   T27, watcher list, blocked companies with quotes, owner-to-confirm list (KNDS, Saab, BAE), schema v6/v7, 24 adapters.
 - Coverage numbers use docs/ats_report.md (CedarDB counted as watcher, not adapter). .agent/DONE written.
+
+## 2026-12-11 T35 (interactive, owner request): custom_needed companies
+- Scope: the 36 custom_needed entries minus those main's Munich scrapers already cover (Meta, Personio,
+  Rohde & Schwarz, Siemens, Infineon). Registry backup before edits: scratchpad copy (not in git).
+- Existing adapters, ids found on the companies' own pages: LSEG (+ lseg_graduates entry), Euronext, King (Workday);
+  Trade Republic, Agile Robots, Stark Defence (Greenhouse skdse; starkdefence.com is parked, real site stark-defence.com);
+  Hugging Face (Workable), Exasol + Tekever (Teamtailor), Tinybird (Lever), Oracle (CX_45001 + 11 European location ids),
+  Munich Re + ING (TalentBrew), Commerzbank (Beesite on api-jobs.commerzbank.com), HSBC (Eightfold apply/v2).
+- New adapters: rollsroyce, html (regex list pages: Aiven, Diehl Defence, Zalando, DuckDB Labs, Nomura campus),
+  sitemap (ABN AMRO, Klarna on Deel), gem (QuestDB), deshaw, phenom (Allianz), cornerstone (OHB, careersite 4),
+  brassring (UBS). Fixes: Teamtailor RSS stops at 100 items -> offset paging; TalentBrew /en/ links, 3 card layouts,
+  category paths, data-current-page guard.
+- Blocked: Revolut, NatWest, Rabobank (bot protection). Left to watchers: Millennium (Eightfold API 403), Balyasny
+  (Salesforce Aura), IABG. Marshall Wace: no listing. Confluent: covered by ibm (careers redirect).
+- host_limits: csod.com and tal.net 10 s (Crawl-delay 10). tal.net robots disallows ClaudeBot by name (our UA is `*`).
+- Tests: new test/test_ats_adapters_t35.py (in CI); whole suite green (13 files). Munich untouched (ats.py is Europe-only).
+- Dry run per company (temp DB, no Telegram): 3,404 kept (140 notify) incl. King on rerun. King hit a transient Workday 429
+  once, fine on rerun (6 fetched / 3 kept). docs/ats_report.md regenerated: 135 verified, 9 custom_needed, 9 blocked.
