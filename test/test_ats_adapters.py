@@ -438,7 +438,8 @@ def demo() -> None:
     assert set(ats.ADAPTERS) == {"greenhouse", "lever", "ashby", "smartrecruiters", "workday", "oracle", "eightfold",
                                  "recruitee", "personio", "workable", "teamtailor", "ibm", "icims",
                                  "talentbrew", "goldman", "bofa", "successfactors", "jobshop", "beesite",
-                                 "sgcareers", "amazon", "rheinmetall", "saab", "bae"}
+                                 "sgcareers", "amazon", "rheinmetall", "saab", "bae", "rollsroyce", "html", "sitemap",
+                                 "gem", "deshaw", "phenom", "cornerstone", "brassring"}
     print("ok")
 
 
